@@ -1,11 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec: single-file, windowed .exe for the Sandbox Smart R1
-<-> Artisan Bridge GUI.
+"""PyInstaller spec: single-file, windowed .exe for RoastLink (the Sandbox
+Smart R1 <-> Artisan Bridge GUI's official product name as of 2026-09-01).
 
 Build with:
     pyinstaller build.spec
 
-Produces dist/SandboxArtisanBridge.exe -- a single file with no external
+Produces dist/RoastLink.exe -- a single file with no external
 .py/.json dependencies, launchable on a machine with no Python installed.
 
 Review-board requirements (M8):
@@ -27,8 +27,8 @@ Review-board requirements (M8):
      projected namespace package that PyInstaller's static import
      analysis cannot follow on its own.
   3. Metadata: version_info.txt sets ProductName/FileDescription to the
-     official title "Sandbox Smart R1 - Artisan Bridge" (visible in
-     Windows Explorer's file Properties > Details tab).
+     official title "RoastLink" (visible in Windows Explorer's file
+     Properties > Details tab).
 
 This matches utils/paths.py's bundled_root(), which resolves
 `sys._MEIPASS` (the temp directory PyInstaller extracts bundled `datas`
@@ -46,7 +46,7 @@ from PyInstaller.utils.hooks import collect_data_files
 PROJECT_ROOT = Path(SPECPATH)  # SPECPATH is injected into the spec's globals by PyInstaller
 SRC_DIR = PROJECT_ROOT / "src"
 
-APP_NAME = "SandboxArtisanBridge"
+APP_NAME = "RoastLink"
 
 # --- Data assets (requirement 2) --------------------------------------------
 #

@@ -81,3 +81,27 @@ def notify() -> bool:
     except Exception as exc:  # pragma: no cover - depends on host audio hw
         logger.debug("winsound.MessageBeep failed: %s", exc)
         return False
+
+
+def notify_system_beep() -> bool:
+    """Play the plain OS "ding" (winsound.MessageBeep), never the bundled
+    custom ringtone.
+
+    Real-hardware feedback (2026-09-01): the "BLE disconnected, retrying"
+    popup should sound like a neutral system alert, not the same custom
+    notification.wav used for "good news" events (reconnected, cooling
+    started) -- reusing that tone for the very first, most alarming signal
+    in a disconnect would blur the two apart. Same swallow-everything
+    contract as notify() above: never raises, returns False on any
+    failure or non-Windows platform.
+    """
+    try:
+        import winsound
+    except ImportError:
+        return False
+    try:
+        winsound.MessageBeep()
+        return True
+    except Exception as exc:  # pragma: no cover - depends on host audio hw
+        logger.debug("winsound.MessageBeep failed: %s", exc)
+        return False

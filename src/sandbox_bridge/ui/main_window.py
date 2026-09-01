@@ -64,8 +64,28 @@ class MainWindow(ctk.CTk):
         apply_theme(self.settings.theme)
 
         self.title(self.translator.tr("app.title"))
-        self.geometry("440x480")
-        self.minsize(400, 420)
+        # Default/minimum height bumped (was 480/420) -- the settings panel
+        # has grown since those numbers were picked (preheat target, cooling
+        # auto-stop, autoconnect toggle, language/theme all stacked below
+        # device/status panels) and the bottom content (guide button) was
+        # getting clipped on first launch, real-hardware feedback 2026-09-01.
+        self.geometry("480x800")
+        self.minsize(440, 700)
+
+        # Brand header (2026-09-01): the OS title bar text (self.title()
+        # above) is native Windows chrome -- Tk/customtkinter cannot
+        # restyle its font or color, so it stays plain white-on-dark like
+        # every other window's titlebar. This in-window label is what
+        # actually carries the roastlink.rhyskim.workers.dev site's brand
+        # treatment (Roaster Flame #FF6B35, bold) into the app itself.
+        self.brand_label = ctk.CTkLabel(
+            self,
+            text=self.translator.tr("app.title"),
+            font=ctk.CTkFont(size=22, weight="bold"),
+            text_color="#FF6B35",
+        )
+        self.brand_label.pack(fill="x", padx=12, pady=(12, 0))
+        self.translator.on_change(self._retranslate_brand_label)
 
         self.device_panel = DevicePanel(
             self,
@@ -204,6 +224,9 @@ class MainWindow(ctk.CTk):
     def _retranslate_guide_button(self, _language: str) -> None:
         self.guide_button.configure(text=self.translator.tr("settings.guide_open_button"))
 
+    def _retranslate_brand_label(self, _language: str) -> None:
+        self.brand_label.configure(text=self.translator.tr("app.title"))
+
     # --- settings panel actions ----------------------------------------------
 
     def _on_language_change(self, language: str) -> None:
@@ -326,6 +349,21 @@ class MainWindow(ctk.CTk):
                 self.translator.tr("popup.connection_issue_title"),
                 self.translator.tr("popup.connection_issue_body"),
             )
+        elif event.kind == "error" and event.code == "ble_reconnecting":
+            # M-notice-popup follow-up (2026-09-01, real-hardware feedback):
+            # this used to fall through to the generic `elif event.kind ==
+            # "error":` branch below and only update the quiet error_label
+            # -- easy to miss compared to every other connection-state
+            # signal (reconnected/ack_recovered/ble_reconnect_failed all
+            # already got the popup treatment). Tracked in
+            # _active_warning_popup like the other warnings so a
+            # "reconnected" event auto-dismisses it via
+            # _dismiss_active_warning_popup().
+            self._active_warning_popup = self._show_popup_with_sound(
+                self.translator.tr("popup.reconnecting_title"),
+                self.translator.tr("error.ble_reconnecting", target=event.message),
+                system_beep=True,
+            )
         elif event.kind == "error" and event.code == "ble_reconnect_failed":
             # M-notice-popup (plan.md D): upgraded from the quiet
             # error_label to a popup -- this is the "power off the roaster
@@ -379,17 +417,24 @@ class MainWindow(ctk.CTk):
         if not sound.notify():
             self.bell()
 
-    def _show_popup_with_sound(self, title: str, text: str) -> NoticePopup:
+    def _show_popup_with_sound(self, title: str, text: str, *, system_beep: bool = False) -> NoticePopup:
         """M-notice-popup (2026-09-01, plan.md A): the safety-relevant
         counterpart to `_show_notice_with_sound` above -- an actual pop-up
         window instead of a label a user staring at the physical roaster,
         not this GUI, could easily miss. Same sound-then-bell-fallback
         logic, factored out so every call site (cooling started, ack
-        unacknowledged, reconnect failed, reconnected/ack recovered) stays
-        one line.
+        unacknowledged, reconnect failed, reconnected/ack recovered,
+        reconnecting) stays one line.
+
+        `system_beep` (2026-09-01, real-hardware feedback): the plain OS
+        ding (sound.notify_system_beep()) instead of the bundled custom
+        ringtone (sound.notify()) -- reserved for the "BLE disconnected,
+        retrying" popup so it doesn't share a tone with the "good news"
+        popups (reconnected/cooling started/ack recovered).
         """
         popup = NoticePopup(self, title, text, self.translator.tr("popup.ok_button"))
-        if not sound.notify():
+        played = sound.notify_system_beep() if system_beep else sound.notify()
+        if not played:
             self.bell()
         return popup
 

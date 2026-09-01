@@ -1,4 +1,6 @@
-# Sandbox Smart R1 - Artisan Bridge
+# RoastLink
+
+(구 "Sandbox Smart R1 - Artisan Bridge" — 2026-09-01 정식 제품명을 RoastLink로 확정)
 
 'Sandbox Smart R1' 커피 로스터기(BLE)와 로스팅 프로파일 소프트웨어 'Artisan'을
 연결해 주는 크로스 플랫폼 GUI 브리지 프로그램입니다. 비개발자도 터미널 명령
@@ -29,7 +31,7 @@
 
 Python 설치가 필요 없습니다.
 
-1. `dist/SandboxArtisanBridge.exe`를 더블 클릭해 실행합니다.
+1. `dist/RoastLink.exe`를 더블 클릭해 실행합니다.
 2. 콘솔 창 없이 GUI 창만 뜹니다. 창이 뜨면 준비가 끝난 것입니다.
 3. 실행 로그는 `~/.sandbox_bridge/logs/`(사용자 홈 폴더 아래) 에 저장됩니다.
    문제가 생기면 이 로그 파일을 먼저 확인하세요.
@@ -50,7 +52,7 @@ pip install -e ".[dev]"
 pyinstaller build.spec
 ```
 
-결과물은 `dist/SandboxArtisanBridge.exe` 하나입니다(단일 실행 파일).
+결과물은 `dist/RoastLink.exe` 하나입니다(단일 실행 파일).
 
 ## 2. 기기 연결 방법
 
@@ -266,7 +268,7 @@ software (WebSocket). It provides device scanning/connection and live ET/BT
 temperature display; all actual roaster control (heat/fan/drum) happens from
 Artisan's own sliders and event buttons, relayed safely by this bridge.
 
-- **Run**: double-click `dist/SandboxArtisanBridge.exe` (no Python needed), or
+- **Run**: double-click `dist/RoastLink.exe` (no Python needed), or
   `py main.py` from source (`pip install -e ".[dev]"` first). Build the exe
   with `pyinstaller build.spec`.
 - **Connect**: click "Scan for Devices", select your roaster, click "Connect".

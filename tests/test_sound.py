@@ -12,7 +12,7 @@ from __future__ import annotations
 import builtins
 
 import sandbox_bridge.utils.sound as sound_module
-from sandbox_bridge.utils.sound import notify
+from sandbox_bridge.utils.sound import notify, notify_system_beep
 
 
 def test_notify_returns_true_when_winsound_succeeds(monkeypatch):
@@ -153,6 +153,54 @@ def test_notify_falls_back_to_message_beep_when_asset_missing(monkeypatch, tmp_p
 
     assert notify() is True
     assert calls == ["beeped"]
+
+
+def test_notify_system_beep_uses_message_beep_never_the_bundled_wav(monkeypatch, tmp_path):
+    """Real-hardware feedback (2026-09-01): the "BLE disconnected,
+    retrying" popup must sound like a plain OS ding, not the custom
+    ringtone -- notify_system_beep() must never even look at the bundled
+    WAV asset, unlike notify()."""
+    sound_dir = tmp_path / "assets" / "sounds"
+    sound_dir.mkdir(parents=True)
+    (sound_dir / "notification.wav").write_bytes(b"RIFF....WAVEfmt ")
+
+    calls = []
+
+    class _FakeWinsound(_FakeWinsoundConstants):
+        def PlaySound(self, path, flags):
+            calls.append("PlaySound called (should not happen)")
+
+        def MessageBeep(self):
+            calls.append("beeped")
+
+    _install_fake_winsound(monkeypatch, _FakeWinsound())
+    monkeypatch.setattr(sound_module, "bundled_root", lambda: tmp_path)
+
+    assert notify_system_beep() is True
+    assert calls == ["beeped"]
+
+
+def test_notify_system_beep_returns_false_when_winsound_is_unavailable(monkeypatch):
+    original_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "winsound":
+            raise ImportError("no winsound on this platform")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+    assert notify_system_beep() is False
+
+
+def test_notify_system_beep_absorbs_exceptions(monkeypatch):
+    class _BrokenWinsound:
+        def MessageBeep(self):
+            raise RuntimeError("no audio device")
+
+    _install_fake_winsound(monkeypatch, _BrokenWinsound())
+
+    assert notify_system_beep() is False  # must not raise
 
 
 def test_notify_is_trivially_monkeypatchable_as_a_whole():

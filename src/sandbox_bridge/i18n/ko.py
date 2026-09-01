@@ -5,7 +5,7 @@ that both language modules define exactly the same keys.
 """
 
 STRINGS = {
-    "app.title": "Sandbox Smart R1 - Artisan 브리지",
+    "app.title": "RoastLink",
 
     "status.disconnected": "연결 안 됨",
     "status.scanning": "기기 검색 중...",
@@ -92,6 +92,7 @@ STRINGS = {
     ),
     "popup.connection_issue_title": "연결 확인 필요",
     "popup.connection_issue_body": "연결이 끊어졌습니다. 블루투스 상태를 확인하세요.",
+    "popup.reconnecting_title": "연결 끊김 - 재연결 시도 중",
     "popup.reconnected_title": "재연결됨",
     "popup.reconnected_body": "재연결되었습니다.",
     "popup.ble_reconnect_failed_title": "재연결 실패",

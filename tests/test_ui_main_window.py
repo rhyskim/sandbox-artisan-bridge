@@ -260,17 +260,22 @@ def test_main_window_end_to_end(monkeypatch):
         assert reconnected_popups[0].message == window.translator.tr("popup.reconnected_body")
         reconnected_popups[0].destroy()
 
-        # --- M-notice-popup: the "reconnecting" error code is unchanged --
-        # still the quiet error_label, deliberately not upgraded to a popup
-        # (a 30s-window transient blip firing a popup would just be noise) ---
-        window.status_panel.clear_error()
+        # --- M-notice-popup follow-up (2026-09-01, real-hardware feedback):
+        # "reconnecting" is now also upgraded to a tracked warning popup --
+        # it used to only update the quiet error_label, which was too easy
+        # to miss compared to every other connection-state signal. ---
         window._handle_event(
             ControllerEvent(kind="error", code="ble_reconnecting", message="30")
         )
-        assert window.status_panel.error_label.cget("text") == window.translator.tr(
+        assert window._active_warning_popup is not None
+        assert window._active_warning_popup.title_text == window.translator.tr(
+            "popup.reconnecting_title"
+        )
+        assert window._active_warning_popup.message == window.translator.tr(
             "error.ble_reconnecting", target="30"
         )
-        assert "unexpected_disconnect" not in window.status_panel.error_label.cget("text")
+        assert "unexpected_disconnect" not in window._active_warning_popup.message
+        window._active_warning_popup.destroy()
 
         # --- M-notice-popup: "reconnect failed" is upgraded from the quiet
         # error_label to a tracked warning popup (claude.md 8.3's "power the

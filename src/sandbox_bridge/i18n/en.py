@@ -5,7 +5,7 @@ that both language modules define exactly the same keys.
 """
 
 STRINGS = {
-    "app.title": "Sandbox Smart R1 - Artisan Bridge",
+    "app.title": "RoastLink",
 
     "status.disconnected": "Disconnected",
     "status.scanning": "Scanning for devices...",
@@ -95,6 +95,7 @@ STRINGS = {
     ),
     "popup.connection_issue_title": "Connection Issue",
     "popup.connection_issue_body": "Connection was lost. Please check the Bluetooth status.",
+    "popup.reconnecting_title": "Disconnected - Reconnecting",
     "popup.reconnected_title": "Reconnected",
     "popup.reconnected_body": "Reconnected.",
     "popup.ble_reconnect_failed_title": "Reconnect Failed",
