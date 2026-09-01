@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sandbox-bridge"
+version = "0.1.0"
+description = "Sandbox Smart R1 <-> Artisan bridge client (BLE <-> Websocket GUI)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Sandbox Artisan Project" }]
+dependencies = [
+    "bleak>=0.21",
+    "customtkinter>=5.2",
+    "websockets>=12.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-xdist>=3.5",
+    "pyinstaller>=6.0",
+]
+
+[project.scripts]
+sandbox-bridge = "sandbox_bridge.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+# --dist=loadfile: each test *file* runs in its own pytest-xdist worker
+# process. Required because a second customtkinter/Tk root created in the
+# same OS process is unreliable (see plan.md's M5 implementation notes) --
+# every GUI test file creates at least one CTk() root, so each one needs
+# to be the "first" root in its own process. -n auto picks worker count
+# from CPU count; harmless (just parallel) for the non-GUI test files.
+addopts = "-n auto --dist=loadfile"

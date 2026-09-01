@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.spec.bak
+.venv/
+venv/
+
+# Personal/machine-specific, not project source
+*.lnk
+.claude/settings.local.json
