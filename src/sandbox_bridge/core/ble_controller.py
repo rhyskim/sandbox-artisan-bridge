@@ -481,9 +481,19 @@ class RoasterController:
         (ui/main_window.py's job, not this module's).
         """
         self._pending_ack.pop(token, None)
+        misses_before_reset = self._consecutive_ack_misses
         self._consecutive_ack_misses = 0
         if self._ack_warning_latched:
             self._ack_warning_latched = False
+            # Mirrors the "No ACK received..." error above -- that line
+            # logs the miss streak, this is the only line that records
+            # when/whether it actually recovered instead of staying
+            # latched until disconnect.
+            logger.info(
+                "ACK received for %s after %d consecutive miss(es) -- link responsive again.",
+                token,
+                misses_before_reset,
+            )
             self._emit(ControllerEvent(kind="ack_recovered"))
 
     # --- outgoing command queue --------------------------------------------
