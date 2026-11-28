@@ -36,7 +36,7 @@ from sandbox_bridge.ui.notice_popup import NoticePopup
 from sandbox_bridge.ui.settings_panel import SettingsPanel
 from sandbox_bridge.ui.setup_guide import SetupGuideWindow
 from sandbox_bridge.ui.status_panel import StatusPanel
-from sandbox_bridge.ui.theme import apply_theme
+from sandbox_bridge.ui.theme import apply_theme, apply_ui_font
 from sandbox_bridge.utils import sound
 from sandbox_bridge.utils.logging_setup import get_logger
 
@@ -62,6 +62,7 @@ class MainWindow(ctk.CTk):
 
         self.translator = Translator(language=self.settings.language)
         apply_theme(self.settings.theme)
+        apply_ui_font()  # before any child widget is built
 
         self.title(self.translator.tr("app.title"))
         # Default/minimum height bumped (was 480/420) -- the settings panel

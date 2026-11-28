@@ -20,6 +20,7 @@ while still covering the same behavior.
 """
 
 import queue
+import sys
 import time
 
 import sandbox_bridge.core.bridge as bridge_module
@@ -30,6 +31,7 @@ from sandbox_bridge.core.bridge import RoasterBridge
 from sandbox_bridge.core.models import DeviceInfo
 from sandbox_bridge.ui.main_window import MainWindow
 from sandbox_bridge.ui.notice_popup import NoticePopup
+from sandbox_bridge.ui.theme import WINDOWS_UI_FONT
 
 _FORBIDDEN_SUBSTRINGS = ("heat", "fan", "drum", "preheat", "cooling")
 
@@ -81,6 +83,11 @@ def test_main_window_end_to_end(monkeypatch):
     window.withdraw()
     try:
         _pump(window, 0.3)
+
+        # --- Korean-capable UI font reaches real widgets (images/bug_1.png) ---
+        if sys.platform == "win32":
+            assert window.brand_label.cget("font").cget("family") == WINDOWS_UI_FONT
+            assert window.guide_button.cget("font").cget("family") == WINDOWS_UI_FONT
 
         # --- structural: no manual roaster control widgets anywhere ---
         for w in _walk(window):
