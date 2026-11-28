@@ -1,6 +1,6 @@
 # Handoff: RoastLink (Sandbox Smart R1 ↔ Artisan Bridge)
 
-Last updated: 2026-09-07. v1.0.0-beta is shipped and live — this file now
+Last updated: 2026-11-28. v1.0.0-beta is shipped and live — this file now
 covers day-2 operational tips only. Read `CLAUDE.md` first (architecture,
 confirmed protocol spec, safety covenant); everything in §5 of the old
 version of this file (Artisan not showing temperature, sliders not
@@ -55,11 +55,33 @@ current `download_count` from `gh release view v1.0.0-beta --repo rhyskim/
 roastlink --json assets`, add it to `offset` in that JSON file, commit+push
 — otherwise the displayed count drops back down after the re-upload.
 
+## 2.2 Working while the owner is using the app
+
+The owner roasts with `dist/RoastLink.exe` from this folder. While it runs:
+
+- **Don't build into `dist/`.** Build elsewhere (`build/` is gitignored):
+  `pyinstaller build.spec --distpath build/fontfix/dist --workpath build/fontfix/work`
+- **Don't run the app or tests against the real home directory.** Point
+  `USERPROFILE` at a temp folder so settings (autoconnect, port) and logs
+  stay untouched. GUI tests also open windows and can play alert sounds —
+  isolate or silence them during a roast.
+
 ## 3. Test suite
 
-`pytest` (299 tests as of 2026-09-01, `pytest-xdist --dist=loadfile` — each
+`pytest` (301 tests as of 2026-11-28, `pytest-xdist --dist=loadfile` — each
 test *file* gets its own process since GUI tests each create a Tk root).
 Run before any commit: `pytest -q`.
+
+## 3.1 Change log
+
+- **2026-11-28 — unreadable Korean text (user report, `images/bug_1.png`).**
+  Cause: customtkinter's default Roboto has no Hangul, so Tk substituted a
+  per-machine font (extremely heavy on the reporter's PC, Gulim on the dev
+  PC). Fix: `ui/theme.py::apply_ui_font()` (Malgun Gothic on Windows). The
+  website CSS (`roastlink` repo) now names Malgun Gothic / Microsoft YaHei
+  explicitly. **Not yet released:** the GitHub release asset is still the
+  2026-09-01 build; the new exe needs the owner's check and §2.1 first.
+  Not yet confirmed on the reporter's PC.
 
 ## 4. Reference docs
 

@@ -33,6 +33,11 @@ Python 3.10+ · customtkinter(GUI) · bleak(BLE) · asyncio/threading/queue ·
 websockets(Artisan 연동) · PyInstaller(배포).
 설치 버전: `bleak==3.0.2`, `websockets==16.0`, `customtkinter==6.0.0`.
 
+**UI 글꼴**: Windows에서는 `ui/theme.py::apply_ui_font()`가 기본 글꼴을 맑은 고딕으로
+바꾼다. customtkinter 기본값(Roboto)은 한글이 없어 PC마다 다른 대체 글꼴이 쓰이고,
+실사용자 PC에서 판독이 어려운 초고중량 글꼴로 표시됐다(`images/bug_1.png`). 위젯
+생성 전에 호출해야 하며, 새 위젯의 `CTkFont`에 한글 없는 `family`를 지정하지 말 것.
+
 ## 4. 아키텍처 — 비동기 루프 디커플링
 
 `bleak`/`websockets`는 asyncio, `customtkinter.mainloop()`는 블로킹 — 한 스레드에
