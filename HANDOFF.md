@@ -79,9 +79,13 @@ Run before any commit: `pytest -q`.
   per-machine font (extremely heavy on the reporter's PC, Gulim on the dev
   PC). Fix: `ui/theme.py::apply_ui_font()` (Malgun Gothic on Windows). The
   website CSS (`roastlink` repo) now names Malgun Gothic / Microsoft YaHei
-  explicitly. **Not yet released:** the GitHub release asset is still the
-  2026-09-01 build; the new exe needs the owner's check and §2.1 first.
-  Not yet confirmed on the reporter's PC.
+  explicitly. **Released 2026-12-02:** the v1.0.0-beta asset
+  `RoastLink-windows.zip` was replaced with the font-fixed exe (version label
+  unchanged; only the exe differs, sha256 `73683675…`). Offset in
+  `download_count_offset.json` raised 4 → 40 first, per §2.1. The previous zip
+  is kept at `build/release-backup-2026-09-01/` (gitignored) for rollback.
+  The site still needs a Cloudflare redeploy (its builds did not trigger on
+  push on 2026-11-28). Not yet confirmed on the reporter's PC.
 
 ## 4. Reference docs
 
