@@ -84,8 +84,14 @@ Run before any commit: `pytest -q`.
   unchanged; only the exe differs, sha256 `73683675…`). Offset in
   `download_count_offset.json` raised 4 → 40 first, per §2.1. The previous zip
   is kept at `build/release-backup-2026-09-01/` (gitignored) for rollback.
-  The site still needs a Cloudflare redeploy (its builds did not trigger on
-  push on 2026-11-28). Not yet confirmed on the reporter's PC.
+  Site deploy: pushes to the `roastlink` repo silently stopped deploying
+  after 2026-10-06 because the Cloudflare Worker was disconnected from GitHub
+  (dashboard banner "disconnected from your Git account"). After reconnecting,
+  the Worker had been re-linked to `rhyskim.github.io` — check Settings →
+  Builds shows `rhyskim/roastlink`, and that the GitHub app has access to it.
+  Fixed and verified live 2026-12-02 (font CSS and offset 40 served). After any
+  push, confirm a Workers Builds check run appears on the commit. Not yet
+  confirmed on the reporter's PC.
 
 ## 4. Reference docs
 
