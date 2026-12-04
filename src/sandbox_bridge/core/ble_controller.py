@@ -555,6 +555,14 @@ class RoasterController:
             self._cancel_preheat()
             return
 
+        # CHARGE ends the preheat. A soak loop left running reads the ET
+        # frozen at charge time (roasting CT frames only carry BT) and
+        # re-sends HPSTART, pulling the roaster back into preheat
+        # (docs/bugs/2026-12-04-charge-during-preheat-hold.md). Done before
+        # the connectivity check so a reconnect can't resume the soak.
+        if isinstance(command, str) and command.strip().upper().split()[:1] == ["HSTART"]:
+            self._cancel_preheat()
+
         if not self.is_connected:
             logger.warning("Dropping command %r: not connected", command)
             return
