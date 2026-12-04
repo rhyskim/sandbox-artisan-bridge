@@ -8,8 +8,8 @@
 # Windows Explorer's file Properties dialog).
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 0, 0),
-    prodvers=(1, 0, 0, 0),
+    filevers=(1, 0, 1, 0),
+    prodvers=(1, 0, 1, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -25,12 +25,12 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'RoastLink'),
             StringStruct(u'FileDescription', u'RoastLink'),
-            StringStruct(u'FileVersion', u'1.0.0.0'),
+            StringStruct(u'FileVersion', u'1.0.1.0'),
             StringStruct(u'InternalName', u'RoastLink'),
             StringStruct(u'LegalCopyright', u'RoastLink'),
             StringStruct(u'OriginalFilename', u'RoastLink.exe'),
             StringStruct(u'ProductName', u'RoastLink'),
-            StringStruct(u'ProductVersion', u'1.0.0.0'),
+            StringStruct(u'ProductVersion', u'1.0.1.0'),
           ],
         )
       ]

@@ -1057,3 +1057,153 @@ def test_disconnect_resets_ack_tracking_state(monkeypatch):
     assert pending == {}
     assert misses == 0
     assert latched is False
+
+
+# --- HSTART (CHARGE) must end the preheat soak -------------------------------
+# docs/bugs/2026-12-04-charge-during-preheat-hold.md: the soak loop outlived
+# HSTART and, seeing the ET frozen at its charge-time value (CT frames only
+# carry BT), kept re-sending HPSTART -- pulling the roaster back into preheat.
+
+_HPSTART = b"HPSTART"
+_HSTART = b"HSTART"
+
+
+def _frame(prefix: str, value: int) -> bytearray:
+    """A temperature notification: PT (ET) = "5054", CT (BT) = "4354"."""
+    return bytearray(bytes.fromhex(f"{prefix}0000{value:04x}0000"))
+
+
+def _connected_controller(**kwargs):
+    events = []
+    controller = RoasterController(event_sink=events.append, **kwargs)
+    client = _FakeBleakClient("AA:BB:CC:DD:EE:FF")
+    client.is_connected = True
+    controller.client = client
+    return controller, client, events
+
+
+def _writes_after_hstart(writes):
+    return writes[writes.index(_HSTART) + 1 :]
+
+
+async def _start_soak(controller, reached: int = 206, then: int = 198):
+    """Preheat to 205, reach it, then let ET read `then` -- soak still running."""
+    await controller.process_command(("PREHEAT", 205, None, None, None))
+    await asyncio.sleep(0.05)
+    await controller._notification_handler(None, _frame("5054", reached))
+    await asyncio.sleep(0.05)
+    await controller._notification_handler(None, _frame("5054", then))
+
+
+def test_hstart_during_soak_with_low_et_does_not_restart_preheat():
+    async def scenario():
+        controller, client, _ = _connected_controller()
+        await _start_soak(controller)
+        await controller.process_command("HSTART")
+        await controller._notification_handler(None, _frame("4354", 159))
+        await asyncio.sleep(2.5)  # two soak-loop ticks
+        task_done = controller._preheat_task.done()
+        session = controller.state.session
+        controller._cancel_preheat()
+        return client.writes, task_done, session
+
+    writes, task_done, session = asyncio.run(scenario())
+    assert not any(w.startswith(_HPSTART) for w in _writes_after_hstart(writes))
+    assert session == "roasting"
+    assert task_done
+
+
+def test_hstart_before_target_reached_cancels_preheat_without_timeout_error():
+    async def scenario():
+        controller, client, events = _connected_controller()
+        await controller.process_command(("PREHEAT", 205, None, None, 1))
+        await asyncio.sleep(0.05)
+        await controller.process_command("HSTART")
+        await asyncio.sleep(1.3)  # past the 1s preheat timeout
+        return client.writes, events
+
+    writes, events = asyncio.run(scenario())
+    assert _writes_after_hstart(writes) == []
+    assert not any(e.code == "preheat_timeout" for e in events)
+
+
+def test_hstart_ends_preheat_task_even_when_et_is_on_target():
+    async def scenario():
+        controller, client, _ = _connected_controller()
+        await _start_soak(controller, then=205)
+        await controller.process_command("HSTART")
+        await asyncio.sleep(0.05)
+        task_done = controller._preheat_task.done()
+        controller._cancel_preheat()
+        return client.writes, task_done, controller.preheat_target
+
+    writes, task_done, target = asyncio.run(scenario())
+    assert task_done
+    assert target is None
+    assert _writes_after_hstart(writes) == []
+
+
+def test_soak_still_restarts_preheat_when_not_charged():
+    async def scenario():
+        controller, client, _ = _connected_controller()
+        await _start_soak(controller)
+        await asyncio.sleep(1.2)
+        controller._cancel_preheat()
+        return client.writes
+
+    writes = asyncio.run(scenario())
+    assert sum(w.startswith(_HPSTART) for w in writes) >= 2
+
+
+def test_next_batch_can_preheat_after_charge_cancelled_the_previous_one():
+    async def scenario():
+        controller, client, _ = _connected_controller()
+        await _start_soak(controller)
+        await controller.process_command("HSTART")
+        await controller.process_command(("PREHEAT", 205, None, None, None))
+        await asyncio.sleep(MIN_COMMAND_INTERVAL_S + 0.25)  # writes are spaced
+        running = not controller._preheat_task.done()
+        session = controller.state.session
+        controller._cancel_preheat()
+        return client.writes, running, session
+
+    writes, running, session = asyncio.run(scenario())
+    assert running
+    assert session == "preheating"
+    assert writes[-1].startswith(_HPSTART)
+
+
+def test_hstart_while_disconnected_still_cancels_preheat():
+    async def scenario():
+        controller, client, _ = _connected_controller()
+        await _start_soak(controller)
+        client.is_connected = False
+        await controller.process_command("HSTART")
+        client.is_connected = True  # link comes back before the next soak tick
+        before = len(client.writes)
+        await asyncio.sleep(1.3)
+        controller._cancel_preheat()
+        return client.writes[before:]
+
+    assert asyncio.run(scenario()) == []
+
+
+def test_queued_preheat_then_charge_stays_in_roasting_session():
+    async def scenario():
+        controller, client, _ = _connected_controller()
+        processor = asyncio.create_task(controller.command_processor())
+        controller.add_command("PREHEAT 205")
+        await asyncio.sleep(0.3)
+        await controller._notification_handler(None, _frame("5054", 206))
+        await asyncio.sleep(0.05)
+        await controller._notification_handler(None, _frame("5054", 198))
+        controller.add_command("HSTART")
+        await asyncio.sleep(2.5)
+        controller.running = False
+        await processor
+        controller._cancel_preheat()
+        return client.writes, controller.state.session
+
+    writes, session = asyncio.run(scenario())
+    assert not any(w.startswith(_HPSTART) for w in _writes_after_hstart(writes))
+    assert session == "roasting"
