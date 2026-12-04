@@ -55,6 +55,10 @@ current `download_count` from `gh release view v1.0.0-beta --repo rhyskim/
 roastlink --json assets`, add it to `offset` in that JSON file, commit+push
 — otherwise the displayed count drops back down after the re-upload.
 
+**New releases:** publish a new tag (don't replace assets): draft release with
+`RoastLink-windows.zip`, set `offset` += the outgoing latest asset's
+`download_count`, publish as latest, then merge the site change.
+
 ## 2.2 Working while the owner is using the app
 
 The owner roasts with `dist/RoastLink.exe` from this folder. While it runs:
@@ -77,9 +81,14 @@ Run before any commit: `pytest -q`.
 - **2026-12-04 — preheat restarted after CHARGE, drum slow (user report,
   GitHub issue #4, `docs/bugs/2026-12-04-charge-during-preheat-hold.md`).**
   The soak loop outlived `HSTART`. Fixed in `process_command`; 7 tests, 5 of
-  which failed before the fix. Version 1.0.1. **Pending:** real-hardware check
-  by the owner, then publish release `v1.0.1-beta` (new release, keep
-  v1.0.0-beta for rollback; offset += v1.0.0-beta's download count).
+  which failed before the fix. Verified on the real roaster and **released as
+  `v1.0.1-beta`** (offset 40 → 42; v1.0.0-beta kept for rollback: re-mark it
+  latest and set the offset back to 40). Download pages now carry a dated
+  one-line fix note (`_build/content/*/download/index.html`) — update it with
+  each release.
+- **Open, not fixed:** Artisan commands sent while the roaster is not connected
+  are queued and all run at connect time (seen 2026-12-04 18:20). A queued
+  `PREHEAT` with no later `OFF` would start heating on connect.
 - **2026-11-28 — unreadable Korean text (user report, `images/bug_1.png`).**
   Cause: customtkinter's default Roboto has no Hangul, so Tk substituted a
   per-machine font (extremely heavy on the reporter's PC, Gulim on the dev
