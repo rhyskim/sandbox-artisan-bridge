@@ -1,6 +1,6 @@
 # Handoff: RoastLink (Sandbox Smart R1 ↔ Artisan Bridge)
 
-Last updated: 2026-11-28. v1.0.0-beta is shipped and live — this file now
+Last updated: 2026-12-04. v1.0.0-beta is shipped and live — this file now
 covers day-2 operational tips only. Read `CLAUDE.md` first (architecture,
 confirmed protocol spec, safety covenant); everything in §5 of the old
 version of this file (Artisan not showing temperature, sliders not
@@ -68,12 +68,18 @@ The owner roasts with `dist/RoastLink.exe` from this folder. While it runs:
 
 ## 3. Test suite
 
-`pytest` (301 tests as of 2026-11-28, `pytest-xdist --dist=loadfile` — each
+`pytest` (308 tests as of 2026-12-04, `pytest-xdist --dist=loadfile` — each
 test *file* gets its own process since GUI tests each create a Tk root).
 Run before any commit: `pytest -q`.
 
 ## 3.1 Change log
 
+- **2026-12-04 — preheat restarted after CHARGE, drum slow (user report,
+  GitHub issue #4, `docs/bugs/2026-12-04-charge-during-preheat-hold.md`).**
+  The soak loop outlived `HSTART`. Fixed in `process_command`; 7 tests, 5 of
+  which failed before the fix. Version 1.0.1. **Pending:** real-hardware check
+  by the owner, then publish release `v1.0.1-beta` (new release, keep
+  v1.0.0-beta for rollback; offset += v1.0.0-beta's download count).
 - **2026-11-28 — unreadable Korean text (user report, `images/bug_1.png`).**
   Cause: customtkinter's default Roboto has no Hangul, so Tk substituted a
   per-machine font (extremely heavy on the reporter's PC, Gulim on the dev

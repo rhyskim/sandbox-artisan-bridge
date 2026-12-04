@@ -81,6 +81,10 @@ R1 펌웨어는 **활성 세션 안에서만** 액추에이터 명령을 실제�
 `HPTEMP` 응답 프레임은 `HT`(값 위치가 다른 프레임과 다름, hex[4:8]). 프레임 파싱
 전체 매핑은 `core/protocol.py::_PHASE_ASCII/_PHASE_CHANNEL/_PHASE_VALUE_SLICE`.
 
+**`HSTART`는 예열 유지(소크) 루프를 취소해야 한다**(`process_command`). 로스팅 중 `CT`
+프레임은 BT만 갱신하므로 ET는 투입 순간 값에 멈추고, 루프가 살아 있으면 `HPSTART`를
+반복 전송해 예열 상태로 되돌린다(`docs/bugs/2026-12-04-charge-during-preheat-hold.md`).
+
 ### 5.3 냉각 트리거 — 실기로 확정된 최종 사실
 
 - **진짜 트리거는 "활성 세션 중 `HSTOP`"이다** — `COOLING`도 `COTIME`도 아니다(대조 실험
