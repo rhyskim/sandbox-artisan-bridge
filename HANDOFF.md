@@ -1,12 +1,7 @@
 # Handoff: RoastLink (Sandbox Smart R1 ↔ Artisan Bridge)
 
-Last updated: 2026-12-04. v1.0.0-beta is shipped and live — this file now
-covers day-2 operational tips only. Read `CLAUDE.md` first (architecture,
-confirmed protocol spec, safety covenant); everything in §5 of the old
-version of this file (Artisan not showing temperature, sliders not
-responding, stop not working) was fully root-caused and fixed during v1
-development — see `CLAUDE.md` §5-7 for the confirmed final behavior, or
-`plan.md` for the full investigation history if you need it.
+운영 팁 전용 문서(현재 상태는 `docs/STATUS.md`, 규칙은 루트 `CLAUDE.md`).
+v1 디버깅 서사는 `docs/archive/plan.md`, 변경 이력은 `docs/archive/CHANGELOG-2026.md`.
 
 ## 1. What this project is
 
@@ -72,49 +67,20 @@ The owner roasts with `dist/RoastLink.exe` from this folder. While it runs:
 
 ## 3. Test suite
 
-`pytest` (308 tests as of 2026-12-04, `pytest-xdist --dist=loadfile` — each
+`pytest` (`pytest-xdist --dist=loadfile` — each
 test *file* gets its own process since GUI tests each create a Tk root).
 Run before any commit: `pytest -q`.
 
 ## 3.1 Change log
 
-- **2026-12-04 — preheat restarted after CHARGE, drum slow (user report,
-  GitHub issue #4, `docs/bugs/2026-12-04-charge-during-preheat-hold.md`).**
-  The soak loop outlived `HSTART`. Fixed in `process_command`; 7 tests, 5 of
-  which failed before the fix. Verified on the real roaster and **released as
-  `v1.0.1-beta`** (offset 40 → 42; v1.0.0-beta kept for rollback: re-mark it
-  latest and set the offset back to 40). Download pages now carry a dated
-  one-line fix note (`_build/content/*/download/index.html`) — update it with
-  each release.
-- **Open, not fixed:** Artisan commands sent while the roaster is not connected
-  are queued and all run at connect time (seen 2026-12-04 18:20). A queued
-  `PREHEAT` with no later `OFF` would start heating on connect.
-- **2026-11-28 — unreadable Korean text (user report, `images/bug_1.png`).**
-  Cause: customtkinter's default Roboto has no Hangul, so Tk substituted a
-  per-machine font (extremely heavy on the reporter's PC, Gulim on the dev
-  PC). Fix: `ui/theme.py::apply_ui_font()` (Malgun Gothic on Windows). The
-  website CSS (`roastlink` repo) now names Malgun Gothic / Microsoft YaHei
-  explicitly. **Released 2026-12-02:** the v1.0.0-beta asset
-  `RoastLink-windows.zip` was replaced with the font-fixed exe (version label
-  unchanged; only the exe differs, sha256 `73683675…`). Offset in
-  `download_count_offset.json` raised 4 → 40 first, per §2.1. The previous zip
-  is kept at `build/release-backup-2026-09-01/` (gitignored) for rollback.
-  Site deploy: pushes to the `roastlink` repo silently stopped deploying
-  after 2026-10-06 because the Cloudflare Worker was disconnected from GitHub
-  (dashboard banner "disconnected from your Git account"). After reconnecting,
-  the Worker had been re-linked to `rhyskim.github.io` — check Settings →
-  Builds shows `rhyskim/roastlink`, and that the GitHub app has access to it.
-  Fixed and verified live 2026-12-02 (font CSS and offset 40 served). After any
-  push, confirm a Workers Builds check run appears on the commit. Not yet
-  confirmed on the reporter's PC.
+`docs/archive/CHANGELOG-2026.md`로 이동(원문 보존). 열린 이슈는 `docs/STATUS.md`.
+Site deploy 점검법(요약): 사이트 저장소에 푸시한 뒤 커밋에 Workers Builds check run이 붙는지
+확인할 것 — 2026-10에 Cloudflare↔GitHub 연결이 끊겨 조용히 배포가 멈춘 적 있음. 절차는 `/site-ops`.
 
 ## 4. Reference docs
 
-- `CLAUDE.md` — architecture + confirmed protocol/safety spec (read first).
-- `docs/ARTISAN_SETUP.md` — Artisan config screenshots/field values.
-- `docs/HARDWARE_PROTOCOL_NOTES.md` — raw BLE wire-protocol research notes.
-- `plan.md` — full v1 milestone history (M1–M14), mostly archival now.
-- `ROASTLINK_CONSOLE_BRIEF_ANSWERS.md` — technical Q&A written for the next
-  planned project (RoastLink Console, a separate C#/WPF companion app) —
-  covers this codebase's real-time data flow, multi-client support, and
-  what would need to change to support it.
+- `CLAUDE.md` — 핵심 규칙·명령어 (항상 로드). `docs/PROTOCOL.md` — 프로토콜/안전 규약 상세 명세.
+- `docs/STATUS.md` — 현재 상태 · `docs/DECISIONS.md` — 결정 기록
+- `docs/ARTISAN_SETUP.md`, `docs/HARDWARE_PROTOCOL_NOTES.md`, `docs/bugs/`
+- `docs/archive/` — `plan.md`(v1 M1–M14 역사), `CHANGELOG-2026.md`, `ROASTLINK_CONSOLE_BRIEF*.md`
+  (다음 프로젝트 RoastLink Console 기술 검토). 대용량이므로 통째로 읽지 말 것.

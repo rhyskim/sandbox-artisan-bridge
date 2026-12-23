@@ -248,8 +248,8 @@ Artisan 설정을 마쳤다면, 실제 로스팅은 다음 순서로 진행합�
 
 ## 7. 개발자 정보
 
-- `claude.md`: 프로토콜 명세와 하드웨어 안전 규약(확정 명세).
-- `plan.md`: 마일스톤별 구현 기록.
+- `CLAUDE.md`: 핵심 규칙·명령어. `docs/PROTOCOL.md`: 프로토콜 명세와 하드웨어 안전 규약(확정 명세).
+- `docs/archive/plan.md`: 마일스톤별 구현 기록.
 - `docs/ARTISAN_SETUP.md`, `docs/HARDWARE_PROTOCOL_NOTES.md`: 실기 검증 중
   기록된 세부 노트.
 - 테스트: `py -m pytest tests/ -q` (pytest-xdist로 테스트 파일 단위 병렬 실행)
@@ -311,7 +311,7 @@ Artisan's own sliders and event buttons, relayed safely by this bridge.
   button/token from COOL END/OFF -- as of M11, confirmed via vendor-app
   BLE capture that `COTIME`, not `COOLING`, is the real cooling-start
   command; `COOLING` never appears in the genuine app's traffic at all,
-  see claude.md section 10); a forced stop-then-cool sequence whenever
+  see docs/PROTOCOL.md section 7); a forced stop-then-cool sequence whenever
   Artisan sends DROP/OFF; a 50C cooling auto-stop; an overheat guardrail
   that force-stops and cools if ET or BT reaches 250C; an automatic
   safety cooldown if Artisan's WebSocket client

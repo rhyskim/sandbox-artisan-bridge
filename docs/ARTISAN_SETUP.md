@@ -102,7 +102,7 @@ anywhere**:
   |---|---|
   | 버너 (Heat) | `send({{"pushMessage": "HEAT {}"}})` |
   | 드럼 (Drum) | `send({{"pushMessage": "DRUM {}"}})` |
-  | 공기 (Fan/Air) | `send({{"pushMessage": "DRAW {}"}})` (M9 correction: the device's real wire command for air/fan speed is `DRAW`, not `FAN` — `FAN` is not a command this device recognizes at all, see `claude.md` §6.1. The bridge now also tolerates a leading `FAN` token as an alias and rewrites it to `DRAW`, but configuring Artisan with the correct `DRAW` command directly is recommended.) |
+  | 공기 (Fan/Air) | `send({{"pushMessage": "DRAW {}"}})` (M9 correction: the device's real wire command for air/fan speed is `DRAW`, not `FAN` — `FAN` is not a command this device recognizes at all, see `docs/PROTOCOL.md` §5.1. The bridge now also tolerates a leading `FAN` token as an alias and rewrites it to `DRAW`, but configuring Artisan with the correct `DRAW` command directly is recommended.) |
 
 **Important:** Artisan sends the slider's value as a **float string**, e.g.
 `"HEAT 92.0"`, never `"HEAT 92"`. The bridge's `core/protocol.py` used to

@@ -1,13 +1,18 @@
+# RoastLink — 프로토콜·안전 규약 명세 (구 CLAUDE.md 원문 보존)
+
+> 2026-12 문서 정비로 CLAUDE.md에서 이동. 간결한 규칙은 루트 `CLAUDE.md`, 이 파일은
+> `core/` 수정 전 읽는 상세 명세. §번호는 다른 문서(docs/bugs 등)가 참조하므로 유지.
+
 # Project: RoastLink (formerly "Sandbox Smart R1 - Artisan Bridge Client")
 
 **v1.0.0-beta는 배포 완료 상태다** (2026-09-01~). 이 문서는 v1 개발 중 확정된
 "현재 사실"만 담은 참고 문서로 정리했다 — 그 사실에 도달하기까지의 디버깅 과정
-(정정에 정정을 거듭한 실기 조사 서사)은 git 히스토리와 `plan.md`에 남아있으므로
+(정정에 정정을 거듭한 실기 조사 서사)은 git 히스토리와 `docs/archive/plan.md`에 남아있으므로
 여기서는 뺐다. 새 세션은 이 문서 → `HANDOFF.md`(현재 상태/운영 팁) 순으로 읽으면
 된다.
 
 - 다운로드/사이트: https://roastlink.rhyskim.workers.dev
-- 다음 계획(RoastLink Console, 별도 C# 프로젝트) 기술 검토: `ROASTLINK_CONSOLE_BRIEF_ANSWERS.md`
+- 다음 계획(RoastLink Console, 별도 C# 프로젝트) 기술 검토: `docs/archive/ROASTLINK_CONSOLE_BRIEF_ANSWERS.md`
 
 ## 1. 개요
 
@@ -162,8 +167,8 @@ cooling/idle이면 `HSTOP`만. `COOLING_STOP`은 세션 무관 항상 `HSTOP`만
 
 - `HANDOFF.md` — 새 세션이 프로젝트를 다시 붙잡을 때 필요한 실무 팁(로그 위치,
   exe vs 소스 실행 구분 등).
-- `plan.md` — v1 개발 전체 마일스톤(M1~M14)의 상세 역사적 기록. 지금은 거의 참고용.
-- `ROASTLINK_CONSOLE_BRIEF_ANSWERS.md` — 다음 프로젝트(RoastLink Console, C#/WPF)를
+- `docs/archive/plan.md` — v1 개발 전체 마일스톤(M1~M14)의 상세 역사적 기록. 지금은 거의 참고용.
+- `docs/archive/ROASTLINK_CONSOLE_BRIEF_ANSWERS.md` — 다음 프로젝트(RoastLink Console, C#/WPF)를
   위해 이 코드베이스의 실시간 데이터 흐름·다중클라이언트 지원 여부 등을 조사해 답한
   기술 검토 문서.
 - `docs/ARTISAN_SETUP.md`, `docs/HARDWARE_PROTOCOL_NOTES.md` — Artisan 설정 스크린샷

@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/credentials*)",
+      "Read(./**/secrets/**)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "PowerShell(git push *)",
+      "Bash(gh release *)",
+      "PowerShell(gh release *)",
+      "Bash(gh pr merge *)",
+      "PowerShell(gh pr merge *)",
+      "Bash(gh repo *)",
+      "PowerShell(gh repo *)",
+      "Bash(gh workflow *)",
+      "PowerShell(gh workflow *)",
+      "Bash(pyinstaller *)",
+      "PowerShell(pyinstaller *)",
+      "Bash(py -m PyInstaller *)",
+      "PowerShell(py -m PyInstaller *)"
+    ]
+  }
+}
