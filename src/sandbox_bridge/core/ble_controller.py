@@ -221,6 +221,9 @@ class RoasterController:
         self.preheat_pre_alert_c = preheat_pre_alert_c
         self._preheat_below_pre_alert_seen = False
         self._preheat_pre_alert_done = False
+        # True from the start of a preheat until it ends (see
+        # _emit_preheat_ended); gates the UI "preheat ended" event.
+        self._preheat_notice_pending = False
 
     @property
     def is_connected(self) -> bool:
@@ -840,6 +843,24 @@ class RoasterController:
             logger.info("Preheat cancelled.")
         self.preheat_target = None
         self.preheat_done.clear()
+        self._emit_preheat_ended()
+
+    def _emit_preheat_ended(self) -> None:
+        """Tell the UI the preheat is over without CHARGE (PREHEAT_STOP,
+        emergency stop, disconnect, timeout, aborted soak), so a stale
+        "target reached" / pre-alert notice doesn't keep telling the user
+        to load beans into a roaster that has stopped. Notification only --
+        nothing is written to the roaster. (A normally completed soak does
+        not call this: its "target reached -- press CHARGE" notice must stay
+        until CHARGE or a new preheat.)
+
+        Emitted at most once per preheat, and only if a preheat was started
+        since the last one ended -- a disconnect or stop with no preheat
+        around produces no event."""
+        if not self._preheat_notice_pending:
+            return
+        self._preheat_notice_pending = False
+        self._emit(ControllerEvent(kind="preheat_ended"))
 
     async def _run_preheat(
         self,
@@ -857,6 +878,7 @@ class RoasterController:
         self._preheat_below_target_seen = False
         self._preheat_below_pre_alert_seen = False
         self._preheat_pre_alert_done = False
+        self._preheat_notice_pending = True
         self.state.bt = None
         # Lets the UI drop a stale preheat notice left over from the
         # previous batch before this preheat's own alerts arrive.
@@ -871,6 +893,7 @@ class RoasterController:
         except asyncio.TimeoutError:
             logger.error("Preheat: target %s not reached within %ss", target_temp, timeout)
             self.preheat_target = None
+            self._emit_preheat_ended()
             # M10-1 (plan.md 3-2, claude.md 8.6): a timed-out preheat used
             # to fail completely silently from the GUI's point of view --
             # this is the "예열 타임아웃 가드" requirement's missing UI
@@ -925,6 +948,7 @@ class RoasterController:
                 if not self.is_connected:
                     logger.warning("Preheat soak retry: not connected, aborting preheat.")
                     self.preheat_target = None
+                    self._emit_preheat_ended()
                     return False
                 self.state.note_command("HPSTART")
                 await self._write(encode_simple_command("HPSTART", str(timeout), str(target_temp)))

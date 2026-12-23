@@ -36,6 +36,7 @@ STRINGS = {
         "자동으로 검색하여 연결합니다. 매번 [기기 검색] 버튼을 누르는 번거로움을 줄여줍니다."
     ),
     "settings.guide_open_button": "Artisan 설정 가이드 열기",
+    "settings.feedback_link": "의견·버그 제보 / 업데이트 현황 ↗",
     "settings.preheat_target_label": "예열 목표온도 (°C)",
     "settings.cooling_auto_stop_label": "쿨링 자동정지 온도 (°C)",
     "settings.preheat_pre_alert_label": "예열 완료 전 알림 (°C)",

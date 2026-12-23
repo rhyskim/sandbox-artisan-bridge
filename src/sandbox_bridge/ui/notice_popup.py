@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import customtkinter as ctk
 
+from sandbox_bridge.ui.theme import apply_window_icon
+
 
 class NoticePopup(ctk.CTkToplevel):
     def __init__(self, master, title: str, message: str, ok_text: str) -> None:
@@ -29,6 +31,8 @@ class NoticePopup(ctk.CTkToplevel):
         self.title_text = title
         self.message = message
         self.title(title)
+        apply_window_icon(self)
+        self.after(300, self._reapply_icon)
         self.resizable(False, False)
         try:
             self.attributes("-topmost", True)
@@ -39,6 +43,10 @@ class NoticePopup(ctk.CTkToplevel):
             padx=20, pady=(20, 10)
         )
         ctk.CTkButton(self, text=ok_text, command=self.destroy).pack(pady=(0, 16))
+
+    def _reapply_icon(self) -> None:
+        if self.winfo_exists():
+            apply_window_icon(self)
 
     def dismiss_if_open(self) -> None:
         """Close this popup if it's still open; a no-op if the user

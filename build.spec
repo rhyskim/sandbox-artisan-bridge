@@ -65,6 +65,9 @@ datas = collect_data_files("customtkinter")
 # must be listed explicitly here (same reasoning as customtkinter's own
 # assets above).
 datas.append((str(PROJECT_ROOT / "assets" / "sounds" / "notification.wav"), "assets/sounds"))
+# Window/taskbar/popup icon (ui/theme.py::apply_window_icon) -- also the exe icon below.
+ICON_PATH = PROJECT_ROOT / "assets" / "icons" / "roastlink.ico"
+datas.append((str(ICON_PATH), "assets/icons"))
 
 # --- Hidden imports (requirement 2 + real Windows BLE support) -------------
 hiddenimports = [
@@ -131,5 +134,5 @@ exe = EXE(
     entitlements_file=None,
     # Requirement 3: official title in the .exe's Version metadata.
     version=str(PROJECT_ROOT / "version_info.txt"),
-    icon=None,
+    icon=str(ICON_PATH),
 )

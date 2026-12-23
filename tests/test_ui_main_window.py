@@ -122,6 +122,22 @@ def test_main_window_end_to_end(monkeypatch):
         assert window.device_panel.scan_button.cget("text") == "Scan for Devices"
         assert "Sandbox roaster" in window.settings_panel.autoconnect_tooltip.text
 
+        # --- feedback link: underlined, retranslated, opens the per-language URL ---
+        opened = []
+        monkeypatch.setattr(main_window_module.webbrowser, "open", opened.append)
+        assert window.feedback_button.cget("text") == "Feedback & updates ↗"
+        assert window.feedback_button.cget("font").cget("underline")
+        window.feedback_button.invoke()
+        assert opened[-1] == "https://roastlink.rhyskim.workers.dev/en/updates/#feedback"
+        assert opened[-1] in window.feedback_tooltip.text
+        window.settings_panel._handle_language_selected("한국어")
+        assert window.translator.language == "ko"
+        assert "제보" in window.feedback_button.cget("text")
+        window.feedback_button.invoke()
+        assert opened[-1] == "https://roastlink.rhyskim.workers.dev/ko/updates/#feedback"
+        window.settings_panel._handle_language_selected("English")
+        assert window.translator.language == "en"
+
         # --- circular help icon (review-board polish request) ---
         help_icon = window.settings_panel.help_icon
         assert help_icon.cget("text") == "?"
@@ -272,6 +288,17 @@ def test_main_window_end_to_end(monkeypatch):
         window._handle_event(ControllerEvent(kind="cooling_complete", message="BT=48"))
         window._handle_event(ControllerEvent(kind="roast_started"))
         window._handle_event(ControllerEvent(kind="preheat_started", message="200"))
+        assert notice_text() == window.translator.tr("notice.cooling_complete")
+        window.status_panel.clear_notice()
+
+        # --- a preheat that ends without CHARGE (PREHEAT_STOP, emergency
+        # stop, timeout, disconnect) must not leave "load the beans" up ---
+        window._handle_event(ControllerEvent(kind="preheat_target_reached", message="200"))
+        assert "200" in notice_text()
+        window._handle_event(ControllerEvent(kind="preheat_ended"))
+        assert notice_text() == ""
+        window._handle_event(ControllerEvent(kind="cooling_complete", message="BT=48"))
+        window._handle_event(ControllerEvent(kind="preheat_ended"))
         assert notice_text() == window.translator.tr("notice.cooling_complete")
         window.status_panel.clear_notice()
 

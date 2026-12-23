@@ -1270,6 +1270,64 @@ def test_non_hstart_commands_do_not_emit_roast_started():
     assert "roast_started" not in _kinds(asyncio.run(scenario()))
 
 
+def test_preheat_stop_emits_preheat_ended_but_a_completed_soak_does_not():
+    # A normally completed preheat keeps its "target reached -- press CHARGE"
+    # notice (no preheat_ended); stopping the preheat afterwards ends it.
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await controller.process_command(("PREHEAT", 205, None, None, None))
+        await asyncio.sleep(0.05)
+        await controller._notification_handler(None, _frame("5054", 150))
+        await controller._notification_handler(None, _frame("5054", 206))
+        await asyncio.sleep(0.05)
+        before_stop = list(_kinds(events))
+        await controller.process_command("PREHEAT_STOP")
+        return before_stop, _kinds(events)
+
+    before_stop, after_stop = asyncio.run(scenario())
+    assert "preheat_target_reached" in before_stop
+    assert "preheat_ended" not in before_stop
+    assert after_stop.count("preheat_ended") == 1
+
+
+def test_preheat_timeout_emits_preheat_ended():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        result = await controller._run_preheat(200, timeout=0.05)
+        return result, events
+
+    result, events = asyncio.run(scenario())
+    kinds = _kinds(events)
+    assert result is False
+    assert "preheat_ended" in kinds
+    assert any(e.kind == "error" and e.code == "preheat_timeout" for e in events)
+
+
+def test_preheat_ended_is_notification_only_no_ble_write():
+    async def scenario():
+        controller, client, events = _connected_controller()
+        await controller.process_command(("PREHEAT", 205, None, None, None))
+        await asyncio.sleep(0.05)
+        writes_before = len(client.writes)
+        controller._cancel_preheat()
+        await asyncio.sleep(0.05)
+        return len(client.writes) - writes_before, _kinds(events)
+
+    new_writes, kinds = asyncio.run(scenario())
+    assert new_writes == 0
+    assert kinds.count("preheat_ended") == 1
+
+
+def test_no_preheat_means_no_preheat_ended_event():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        controller._cancel_preheat()
+        await controller.process_command("HSTOP")
+        return events
+
+    assert "preheat_ended" not in _kinds(asyncio.run(scenario()))
+
+
 def test_preheat_emits_preheat_started_with_target_before_anything_else():
     async def scenario():
         controller, client, events = _connected_controller()

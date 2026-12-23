@@ -22,6 +22,7 @@ bleak/websockets is submitted to the background loop via
 from __future__ import annotations
 
 import queue
+import webbrowser
 from typing import Callable, Optional
 
 import customtkinter as ctk
@@ -36,8 +37,10 @@ from sandbox_bridge.ui.notice_popup import NoticePopup
 from sandbox_bridge.ui.settings_panel import SettingsPanel
 from sandbox_bridge.ui.setup_guide import SetupGuideWindow
 from sandbox_bridge.ui.status_panel import StatusPanel
-from sandbox_bridge.ui.theme import apply_theme, apply_ui_font
+from sandbox_bridge.ui.theme import apply_theme, apply_ui_font, apply_window_icon
+from sandbox_bridge.ui.tooltip import Tooltip
 from sandbox_bridge.utils import sound
+from sandbox_bridge.utils.links import feedback_url
 from sandbox_bridge.utils.logging_setup import get_logger
 
 logger = get_logger(__name__)
@@ -68,6 +71,10 @@ class MainWindow(ctk.CTk):
         self.translator = Translator(language=self.settings.language)
         apply_theme(self.settings.theme)
         apply_ui_font()  # before any child widget is built
+        # customtkinter installs its own logo ~200ms after creation unless an
+        # icon is already set; set ours now and again after its timer fired.
+        apply_window_icon(self)
+        self.after(300, lambda: apply_window_icon(self))
 
         self.title(self.translator.tr("app.title"))
         # Default/minimum height bumped (was 480/420) -- the settings panel
@@ -76,9 +83,11 @@ class MainWindow(ctk.CTk):
         # device/status panels) and the bottom content (guide button) was
         # getting clipped on first launch, real-hardware feedback 2026-09-01.
         # Minimum height raised to 720 for the preheat pre-alert settings row
-        # (at 700 the guide button's bottom edge was cut off).
+        # (at 700 the guide button's bottom edge was cut off). Raised to 745
+        # for the feedback link button below the guide button (content needs
+        # ~738 logical px).
         self.geometry("480x800")
-        self.minsize(440, 720)
+        self.minsize(440, 745)
 
         # Brand header (2026-09-01): the OS title bar text (self.title()
         # above) is native Windows chrome -- Tk/customtkinter cannot
@@ -134,8 +143,27 @@ class MainWindow(ctk.CTk):
             text=self.translator.tr("settings.guide_open_button"),
             command=self._open_setup_guide,
         )
-        self.guide_button.pack(fill="x", padx=12, pady=(0, 12))
+        self.guide_button.pack(fill="x", padx=12, pady=(0, 4))
         self.translator.on_change(self._retranslate_guide_button)
+
+        # Link-style button to the website's feedback/updates section.
+        # Font family is left to the CTkFont default (Malgun Gothic on
+        # Windows via apply_ui_font) so Hangul renders properly.
+        self.feedback_button = ctk.CTkButton(
+            self,
+            text=self.translator.tr("settings.feedback_link"),
+            command=self._open_feedback_page,
+            font=ctk.CTkFont(underline=True),
+            fg_color="transparent",
+            hover_color=("#E8E8E8", "#2F2F2F"),
+            text_color=("#C2410C", "#FF6B35"),
+            cursor="hand2",
+        )
+        self.feedback_button.pack(fill="x", padx=12, pady=(0, 10))
+        self.feedback_tooltip = Tooltip(
+            self.feedback_button, text=feedback_url(self.translator.language)
+        )
+        self.translator.on_change(self._retranslate_feedback_button)
 
         self._setup_guide_window: Optional[SetupGuideWindow] = None
 
@@ -237,6 +265,18 @@ class MainWindow(ctk.CTk):
 
     def _retranslate_guide_button(self, _language: str) -> None:
         self.guide_button.configure(text=self.translator.tr("settings.guide_open_button"))
+
+    def _open_feedback_page(self) -> None:
+        url = feedback_url(self.translator.language)
+        try:
+            if not webbrowser.open(url):
+                logger.warning("No browser available to open %s", url)
+        except Exception as exc:  # never let a browser failure crash the GUI
+            logger.warning("Could not open %s: %s", url, exc)
+
+    def _retranslate_feedback_button(self, _language: str) -> None:
+        self.feedback_button.configure(text=self.translator.tr("settings.feedback_link"))
+        self.feedback_tooltip.update_text(feedback_url(self.translator.language))
 
     def _retranslate_brand_label(self, _language: str) -> None:
         self.brand_label.configure(text=self.translator.tr("app.title"))
@@ -429,7 +469,7 @@ class MainWindow(ctk.CTk):
                 kind=event.kind,
                 play=sound.notify_pre_alert,
             )
-        elif event.kind in ("roast_started", "preheat_started"):
+        elif event.kind in ("roast_started", "preheat_started", "preheat_ended"):
             self._clear_preheat_notice()
         elif event.kind == "cooling_complete":
             self._show_notice_with_sound(self.translator.tr("notice.cooling_complete"), kind=event.kind)

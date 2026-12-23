@@ -12,6 +12,13 @@ import sys
 
 import customtkinter as ctk
 
+from sandbox_bridge.utils.logging_setup import get_logger
+from sandbox_bridge.utils.paths import bundled_root
+
+logger = get_logger(__name__)
+
+ICON_RELATIVE_PATH = ("assets", "icons", "roastlink.ico")
+
 DARK = "dark"
 LIGHT = "light"
 
@@ -34,3 +41,20 @@ def apply_ui_font() -> None:
     """
     if sys.platform == "win32":
         ctk.ThemeManager.theme["CTkFont"]["family"] = WINDOWS_UI_FONT
+
+
+def apply_window_icon(window) -> None:
+    """Set the RoastLink .ico on a Tk/CTk window (title bar + taskbar).
+
+    Best-effort: a missing file or a Tk error is logged and ignored. Call it
+    right after creating the window and again ~300ms later, because
+    customtkinter installs its own icon at ~200ms unless one was set.
+    """
+    icon_path = bundled_root().joinpath(*ICON_RELATIVE_PATH)
+    if not icon_path.is_file():
+        logger.debug("Window icon not found at %s", icon_path)
+        return
+    try:
+        window.iconbitmap(str(icon_path))
+    except Exception as exc:  # TclError, destroyed window, non-Windows Tk...
+        logger.debug("iconbitmap(%s) failed: %s", icon_path, exc)

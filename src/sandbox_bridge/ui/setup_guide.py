@@ -46,6 +46,7 @@ from __future__ import annotations
 import customtkinter as ctk
 
 from sandbox_bridge.i18n.translator import Translator
+from sandbox_bridge.ui.theme import apply_window_icon
 
 _COPY_FEEDBACK_MS = 1200
 _WRAP_LENGTH = 480
@@ -144,6 +145,8 @@ class SetupGuideWindow(ctk.CTkToplevel):
         super().__init__(master)
         self.translator = translator
         self.title(translator.tr("guide.window_title"))
+        apply_window_icon(self)
+        self.after(300, self._reapply_icon)
         self.geometry("560x680")
         self.minsize(480, 400)
 
@@ -235,6 +238,10 @@ class SetupGuideWindow(ctk.CTkToplevel):
             text_color=("#7A7A7A", "#AAAAAA"),
             pady=(14, 0),
         )
+
+    def _reapply_icon(self) -> None:
+        if self.winfo_exists():
+            apply_window_icon(self)
 
     # --- small layout helpers ------------------------------------------------
 

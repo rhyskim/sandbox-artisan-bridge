@@ -36,6 +36,7 @@ STRINGS = {
         "paired Sandbox roaster upon startup, saving you from clicking 'Scan' every time."
     ),
     "settings.guide_open_button": "Open Artisan Setup Guide",
+    "settings.feedback_link": "Feedback & updates ↗",
     "settings.preheat_target_label": "Preheat Target (°C)",
     "settings.cooling_auto_stop_label": "Cooling Auto-Stop Temp (°C)",
     "settings.preheat_pre_alert_label": "Preheat Early Alert (°C)",

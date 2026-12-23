@@ -56,7 +56,11 @@ class ControllerEvent:
         most once per preheat), "roast_started" (an HSTART/CHARGE command
         was processed and the preheat is over -- the UI clears its
         preheat notices; emitted even if the HSTART write itself is
-        dropped because the link is down), "reconnected" (M12),
+        dropped because the link is down), "preheat_ended" (the preheat
+        ended without CHARGE -- PREHEAT_STOP, emergency stop, disconnect,
+        timeout or an aborted soak; the UI clears its preheat notices so a
+        stale "load the beans" message doesn't outlive the preheat),
+        "reconnected" (M12),
         "ack_recovered" (M-ack-detection, 2026-09-01: a HEAT/DRAW/DRUM ack
         arrived after a "ble_command_unacknowledged" warning had latched --
         the mirror-image recovery signal to "reconnected", but for a
