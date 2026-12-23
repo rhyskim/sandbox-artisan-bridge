@@ -108,6 +108,13 @@ ACK_MISS_DEBOUNCE_COUNT = 3
 ACK_WATCHDOG_INTERVAL_S = 0.5
 _ACTUATOR_TOKENS = frozenset({"HEAT", "DRAW", "DRUM"})
 
+# Preheat pre-alert defaults: notify once when ET reaches (target - N)C during
+# a preheat. Mirrored in config/settings.py; core/bridge.py clamps N to 1-50
+# before it gets here. Purely a UI notification -- it never writes to the
+# roaster.
+DEFAULT_PREHEAT_PRE_ALERT_ENABLED = True
+DEFAULT_PREHEAT_PRE_ALERT_C = 10
+
 
 def _name_matches(name: Optional[str], name_hints: Iterable[str]) -> bool:
     if not name:
@@ -155,6 +162,8 @@ class RoasterController:
         ack_timeout: float = ACK_TIMEOUT_S,
         ack_miss_debounce_count: int = ACK_MISS_DEBOUNCE_COUNT,
         ack_watchdog_interval: float = ACK_WATCHDOG_INTERVAL_S,
+        preheat_pre_alert_enabled: bool = DEFAULT_PREHEAT_PRE_ALERT_ENABLED,
+        preheat_pre_alert_c: int = DEFAULT_PREHEAT_PRE_ALERT_C,
     ) -> None:
         self.client: Optional[BleakClient] = None
         self.state = state if state is not None else RoasterState()
@@ -203,6 +212,15 @@ class RoasterController:
         # _notification_handler/_run_preheat below) against firing
         # instantly off leftover heat from a previous batch.
         self._preheat_below_target_seen = False
+
+        # Preheat pre-alert (see _check_preheat_pre_alert). The two settings
+        # are plain attributes, updated live by core/bridge.py's
+        # set_preheat_pre_alert; the two flags are per-preheat and reset in
+        # _run_preheat.
+        self.preheat_pre_alert_enabled = preheat_pre_alert_enabled
+        self.preheat_pre_alert_c = preheat_pre_alert_c
+        self._preheat_below_pre_alert_seen = False
+        self._preheat_pre_alert_done = False
 
     @property
     def is_connected(self) -> bool:
@@ -466,9 +484,57 @@ class RoasterController:
                 # would hang for the full 1200s timeout instead of soaking).
                 if self.state.et < self.preheat_target:
                     self._preheat_below_target_seen = True
+                # Checked before preheat_done.set() below, so a frame that
+                # reaches the target is seen as "reached", not "almost".
+                # Guarded: this is only a notification, and a bug in it must
+                # never stop soak entry or the temperature event below (the
+                # 250C overheat guard in core/bridge.py runs off that event).
+                try:
+                    self._check_preheat_pre_alert(self.state.et)
+                except Exception:
+                    logger.exception("Preheat pre-alert check failed; ignoring.")
                 if self.state.et >= self.preheat_target:
                     self.preheat_done.set()
         self._emit(ControllerEvent(kind="temperature", reading=reading))
+
+    def _check_preheat_pre_alert(self, et: int) -> None:
+        """Emit "preheat_pre_alert" once per preheat, the first time ET
+        reaches (preheat_target - preheat_pre_alert_c).
+
+        Uses `preheat_target` -- the target of the preheat actually running,
+        which may be an explicit Artisan "PREHEAT <temp>" value rather than
+        the GUI's configured target.
+
+        Same leftover-heat guard as the "target reached" notice: ET must
+        have been seen below the threshold earlier in this preheat, so a
+        preheat that starts hot doesn't alert instantly. Never fires once
+        the target has been reached (soak, or a single frame jumping past
+        both) or after CHARGE (_cancel_preheat clears preheat_target). A
+        threshold of 0C or less is skipped: 0 readings are discarded as
+        "no data", so it could never be crossed meaningfully.
+
+        Notification only -- no BLE write, no effect on the preheat itself.
+        """
+        target = self.preheat_target
+        if target is None or not self.preheat_pre_alert_enabled or self._preheat_pre_alert_done:
+            return
+        if self.preheat_done.is_set():
+            return
+        threshold = target - self.preheat_pre_alert_c
+        if threshold <= 0:
+            return
+        if et < threshold:
+            self._preheat_below_pre_alert_seen = True
+            return
+        if et >= target:
+            # The "target reached" notice takes it from here.
+            self._preheat_pre_alert_done = True
+            return
+        if not self._preheat_below_pre_alert_seen:
+            return
+        self._preheat_pre_alert_done = True
+        logger.info("Preheat pre-alert: ET=%s reached %s (target %s).", et, threshold, target)
+        self._emit(ControllerEvent(kind="preheat_pre_alert", message=str(threshold)))
 
     def _handle_ack(self, token: str) -> None:
         """Handle a recognized XAOK/XBOK/XDOK ack frame (M-ack-detection).
@@ -562,6 +628,10 @@ class RoasterController:
         # the connectivity check so a reconnect can't resume the soak.
         if isinstance(command, str) and command.strip().upper().split()[:1] == ["HSTART"]:
             self._cancel_preheat()
+            # Tells the UI the preheat is over, so its "target reached" /
+            # pre-alert notice can go away. Emitted even if the write below
+            # gets dropped: the preheat was cancelled either way.
+            self._emit(ControllerEvent(kind="roast_started"))
 
         if not self.is_connected:
             logger.warning("Dropping command %r: not connected", command)
@@ -785,7 +855,12 @@ class RoasterController:
         self.preheat_target = target_temp
         self.preheat_done.clear()
         self._preheat_below_target_seen = False
+        self._preheat_below_pre_alert_seen = False
+        self._preheat_pre_alert_done = False
         self.state.bt = None
+        # Lets the UI drop a stale preheat notice left over from the
+        # previous batch before this preheat's own alerts arrive.
+        self._emit(ControllerEvent(kind="preheat_started", message=str(target_temp)))
 
         logger.info("Preheat: target=%s timeout=%ss", target_temp, timeout)
         self.state.note_command("HPSTART")

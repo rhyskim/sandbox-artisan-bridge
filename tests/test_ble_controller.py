@@ -1207,3 +1207,300 @@ def test_queued_preheat_then_charge_stays_in_roasting_session():
     writes, session = asyncio.run(scenario())
     assert not any(w.startswith(_HPSTART) for w in _writes_after_hstart(writes))
     assert session == "roasting"
+
+
+# --- preheat/roast lifecycle events for the UI's preheat notice ---------------
+# The "preheat target reached" notice used to stay on screen for the whole
+# roast: nothing told the UI that CHARGE (HSTART) had happened, or that a new
+# preheat had started. These two events are that signal.
+
+
+def _kinds(events):
+    return [e.kind for e in events]
+
+
+def test_hstart_emits_roast_started_event():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await controller.process_command("HSTART")
+        return events
+
+    events = asyncio.run(scenario())
+    assert _kinds(events).count("roast_started") == 1
+
+
+def test_hstart_during_soak_emits_roast_started_after_target_reached():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await controller.process_command(("PREHEAT", 205, None, None, None))
+        await asyncio.sleep(0.05)
+        await controller._notification_handler(None, _frame("5054", 150))
+        await controller._notification_handler(None, _frame("5054", 206))
+        await asyncio.sleep(0.05)
+        await controller.process_command("HSTART")
+        controller._cancel_preheat()
+        return events
+
+    kinds = _kinds(asyncio.run(scenario()))
+    assert "preheat_target_reached" in kinds
+    assert kinds.index("roast_started") > kinds.index("preheat_target_reached")
+
+
+def test_hstart_while_disconnected_still_emits_roast_started():
+    # The preheat is cancelled either way (see
+    # test_hstart_while_disconnected_still_cancels_preheat), so the UI's
+    # preheat notice is stale either way too.
+    async def scenario():
+        controller, client, events = _connected_controller()
+        client.is_connected = False
+        await controller.process_command("HSTART")
+        return events
+
+    assert _kinds(asyncio.run(scenario())).count("roast_started") == 1
+
+
+def test_non_hstart_commands_do_not_emit_roast_started():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await controller.process_command("HEAT 50")
+        await controller.process_command("HSTOP")
+        await controller.process_command("HPTEMP")
+        return events
+
+    assert "roast_started" not in _kinds(asyncio.run(scenario()))
+
+
+def test_preheat_emits_preheat_started_with_target_before_anything_else():
+    async def scenario():
+        controller, client, events = _connected_controller()
+        await controller.process_command(("PREHEAT", 205, None, None, None))
+        await asyncio.sleep(0.05)
+        controller._cancel_preheat()
+        return events, client.writes
+
+    events, writes = asyncio.run(scenario())
+    started = [e for e in events if e.kind == "preheat_started"]
+    assert len(started) == 1
+    assert started[0].message == "205"
+    assert events[0].kind == "preheat_started"
+    assert writes and writes[0].startswith(_HPSTART)
+
+
+def test_each_new_preheat_emits_its_own_preheat_started():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _start_soak(controller)
+        await controller.process_command("HSTART")
+        await controller.process_command(("PREHEAT", 210, None, None, None))
+        await asyncio.sleep(MIN_COMMAND_INTERVAL_S + 0.1)
+        controller._cancel_preheat()
+        return events
+
+    started = [e for e in asyncio.run(scenario()) if e.kind == "preheat_started"]
+    assert [e.message for e in started] == ["205", "210"]
+
+
+# --- preheat pre-alert: "N degrees before target" notice ----------------------
+# Fires once per preheat when ET first reaches (target - N), and only if ET
+# was seen below that threshold earlier in the same preheat -- the same
+# leftover-heat guard as the "target reached" notice.
+
+
+def _pre_alerts(events):
+    return [e for e in events if e.kind == "preheat_pre_alert"]
+
+
+async def _preheat_with_frames(controller, target, et_values, *, settle=0.05):
+    await controller.process_command(("PREHEAT", target, None, None, None))
+    await asyncio.sleep(settle)
+    for value in et_values:
+        await controller._notification_handler(None, _frame("5054", value))
+
+
+def test_pre_alert_defaults_to_enabled_with_10_degrees():
+    controller = RoasterController()
+    assert controller.preheat_pre_alert_enabled is True
+    assert controller.preheat_pre_alert_c == 10
+
+
+def test_pre_alert_fires_once_at_threshold_before_target_reached():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [150, 185, 189, 190, 192, 195, 200])
+        await asyncio.sleep(0.05)
+        controller._cancel_preheat()
+        return events
+
+    events = asyncio.run(scenario())
+    pre = _pre_alerts(events)
+    assert len(pre) == 1
+    assert pre[0].message == "190"
+    kinds = _kinds(events)
+    assert kinds.index("preheat_pre_alert") < kinds.index("preheat_target_reached")
+
+
+def test_pre_alert_does_not_fire_when_preheat_starts_above_threshold():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [195, 197, 199, 200])
+        await asyncio.sleep(0.05)
+        controller._cancel_preheat()
+        return events
+
+    events = asyncio.run(scenario())
+    assert _pre_alerts(events) == []
+    assert "preheat_target_reached" in _kinds(events)  # unaffected
+
+
+def test_pre_alert_does_not_fire_when_disabled():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        controller.preheat_pre_alert_enabled = False
+        await _preheat_with_frames(controller, 200, [150, 190, 195])
+        controller._cancel_preheat()
+        return events
+
+    assert _pre_alerts(asyncio.run(scenario())) == []
+
+
+def test_pre_alert_constructor_arguments_are_applied():
+    controller = RoasterController(preheat_pre_alert_enabled=False, preheat_pre_alert_c=25)
+    assert controller.preheat_pre_alert_enabled is False
+    assert controller.preheat_pre_alert_c == 25
+
+
+def test_pre_alert_uses_configured_delta():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        controller.preheat_pre_alert_c = 30
+        await _preheat_with_frames(controller, 200, [150, 169, 170])
+        controller._cancel_preheat()
+        return events
+
+    pre = _pre_alerts(asyncio.run(scenario()))
+    assert [e.message for e in pre] == ["170"]
+
+
+def test_pre_alert_uses_the_running_preheat_target():
+    # An explicit Artisan "PREHEAT 230" runs at 230 whatever the GUI's
+    # configured target is -- the threshold follows the real target.
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 230, [150, 200, 219, 220])
+        controller._cancel_preheat()
+        return events
+
+    pre = _pre_alerts(asyncio.run(scenario()))
+    assert [e.message for e in pre] == ["220"]
+
+
+def test_pre_alert_skipped_when_jumping_straight_to_target():
+    # One frame crosses both the threshold and the target: the "target
+    # reached" notice covers it, no pre-alert right before it.
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [150, 201])
+        await asyncio.sleep(0.05)
+        controller._cancel_preheat()
+        return events
+
+    events = asyncio.run(scenario())
+    assert _pre_alerts(events) == []
+    assert "preheat_target_reached" in _kinds(events)
+
+
+def test_pre_alert_does_not_fire_after_target_reached_during_soak():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [150, 201])
+        await asyncio.sleep(0.05)
+        # ET dips below the threshold during the hold and climbs back.
+        for value in (185, 188, 192, 196):
+            await controller._notification_handler(None, _frame("5054", value))
+        controller._cancel_preheat()
+        return events
+
+    assert _pre_alerts(asyncio.run(scenario())) == []
+
+
+def test_pre_alert_does_not_fire_after_charge():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [150, 170])
+        await controller.process_command("HSTART")
+        for value in (185, 190, 195):
+            await controller._notification_handler(None, _frame("5054", value))
+        return events
+
+    assert _pre_alerts(asyncio.run(scenario())) == []
+
+
+def test_pre_alert_resets_for_the_next_preheat():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [150, 190])
+        await controller.process_command("HSTART")
+        await _preheat_with_frames(
+            controller, 200, [150, 190], settle=MIN_COMMAND_INTERVAL_S + 0.1
+        )
+        controller._cancel_preheat()
+        return events
+
+    pre = _pre_alerts(asyncio.run(scenario()))
+    assert [e.message for e in pre] == ["190", "190"]
+
+
+def test_pre_alert_skipped_silently_when_delta_exceeds_target():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        controller.preheat_pre_alert_c = 50
+        await _preheat_with_frames(controller, 40, [10, 20, 30])
+        controller._cancel_preheat()
+        return events
+
+    assert _pre_alerts(asyncio.run(scenario())) == []
+
+
+def test_pre_alert_ignores_frames_outside_a_preheat():
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        for value in (150, 190, 200):
+            await controller._notification_handler(None, _frame("5054", value))
+        return events
+
+    assert _pre_alerts(asyncio.run(scenario())) == []
+
+
+def test_pre_alert_writes_nothing_to_the_roaster():
+    async def scenario():
+        controller, client, _events = _connected_controller()
+        await _preheat_with_frames(controller, 200, [150, 190])
+        writes = list(client.writes)
+        controller._cancel_preheat()
+        return writes
+
+    writes = asyncio.run(scenario())
+    assert len(writes) == 1 and writes[0].startswith(_HPSTART)  # only the preheat's own HPSTART
+
+
+def test_pre_alert_failure_never_blocks_soak_entry_or_temperature_events(monkeypatch):
+    # The temperature event feeds the 250C overheat guard (core/bridge.py),
+    # and preheat_done gates the soak -- a notification bug must not stop
+    # either.
+    def broken(_et):
+        raise RuntimeError("simulated pre-alert bug")
+
+    async def scenario():
+        controller, _client, events = _connected_controller()
+        monkeypatch.setattr(controller, "_check_preheat_pre_alert", broken)
+        await controller.process_command(("PREHEAT", 200, None, None, None))
+        await asyncio.sleep(0.05)
+        await controller._notification_handler(None, _frame("5054", 150))
+        await controller._notification_handler(None, _frame("5054", 201))
+        done = controller.preheat_done.is_set()
+        controller._cancel_preheat()
+        return done, events
+
+    done, events = asyncio.run(scenario())
+    assert done
+    assert _kinds(events).count("temperature") == 2

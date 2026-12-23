@@ -965,6 +965,89 @@ def test_set_cooling_auto_stop_clamps_to_safe_range():
     assert bridge.cooling_auto_stop_c == 30
 
 
+# --- preheat pre-alert setting ------------------------------------------------
+
+
+def test_pre_alert_defaults_reach_the_controller():
+    bridge = RoasterBridge(ui_events=queue_module.Queue())
+    assert bridge.preheat_pre_alert_enabled is True
+    assert bridge.preheat_pre_alert_c == 10
+    assert bridge.controller.preheat_pre_alert_enabled is True
+    assert bridge.controller.preheat_pre_alert_c == 10
+
+
+def test_pre_alert_constructor_arguments_reach_the_controller():
+    bridge = RoasterBridge(
+        ui_events=queue_module.Queue(), preheat_pre_alert_enabled=False, preheat_pre_alert_c=20
+    )
+    assert bridge.controller.preheat_pre_alert_enabled is False
+    assert bridge.controller.preheat_pre_alert_c == 20
+
+
+def test_pre_alert_constructor_clamps_delta():
+    bridge = RoasterBridge(ui_events=queue_module.Queue(), preheat_pre_alert_c=500)
+    assert bridge.controller.preheat_pre_alert_c == 50
+
+
+def test_set_preheat_pre_alert_updates_controller_live():
+    bridge = RoasterBridge(ui_events=queue_module.Queue())
+    asyncio.run(bridge.set_preheat_pre_alert(False, 25))
+    assert bridge.controller.preheat_pre_alert_enabled is False
+    assert bridge.controller.preheat_pre_alert_c == 25
+    assert (bridge.preheat_pre_alert_enabled, bridge.preheat_pre_alert_c) == (False, 25)
+    asyncio.run(bridge.set_preheat_pre_alert(True, 15))
+    assert bridge.controller.preheat_pre_alert_enabled is True
+    assert bridge.controller.preheat_pre_alert_c == 15
+
+
+def test_set_preheat_pre_alert_clamps_delta_to_safe_range():
+    bridge = RoasterBridge(ui_events=queue_module.Queue())
+    asyncio.run(bridge.set_preheat_pre_alert(True, 500))
+    assert bridge.controller.preheat_pre_alert_c == 50
+    asyncio.run(bridge.set_preheat_pre_alert(True, 0))
+    assert bridge.controller.preheat_pre_alert_c == 1
+    asyncio.run(bridge.set_preheat_pre_alert(True, -20))
+    assert bridge.controller.preheat_pre_alert_c == 1
+
+
+def test_set_preheat_pre_alert_queues_no_roaster_commands():
+    bridge = RoasterBridge(ui_events=queue_module.Queue())
+    asyncio.run(bridge.set_preheat_pre_alert(False, 30))
+    assert bridge.controller.command_queue.empty()
+
+
+def test_pre_alert_threshold_follows_explicit_artisan_preheat_value():
+    # The GUI target is 170, but Artisan sends an explicit "PREHEAT 200":
+    # the pre-alert must fire at 200 - 10 = 190, not at 170 - 10 = 160.
+    class _FakeClient:
+        is_connected = True
+
+        def __init__(self):
+            self.writes = []
+
+        async def write_gatt_char(self, uuid, payload, response=False):
+            self.writes.append(payload)
+
+    q = queue_module.Queue()
+    bridge = RoasterBridge(ui_events=q, preheat_target_c=170)
+    bridge.controller.client = _FakeClient()
+
+    def frame(value):
+        return bytearray(bytes.fromhex(f"50540000{value:04x}0000"))
+
+    async def scenario():
+        bridge.handle_artisan_command("PREHEAT 200")
+        await bridge.controller.process_command(bridge.controller.command_queue.get_nowait())
+        await asyncio.sleep(0.05)
+        for value in (150, 160, 165, 189, 190):
+            await bridge.controller._notification_handler(None, frame(value))
+        bridge.controller._cancel_preheat()
+
+    asyncio.run(scenario())
+    pre = [e for e in _drain(q) if e.kind == "preheat_pre_alert"]
+    assert [e.message for e in pre] == ["190"]
+
+
 # --- M10-3: unexpected-disconnect cleanup (plan.md C-1) --------------------
 
 def test_unexpected_disconnect_resets_session_and_safety_latches_and_cancels_tasks():

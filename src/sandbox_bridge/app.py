@@ -91,6 +91,9 @@ def main() -> None:
         # effect on this one).
         preheat_target_c=settings.preheat_target_c,
         cooling_auto_stop_c=settings.cooling_auto_stop_c,
+        # Same for the preheat pre-alert (on/off + N degrees before target).
+        preheat_pre_alert_enabled=settings.preheat_pre_alert_enabled,
+        preheat_pre_alert_c=settings.preheat_pre_alert_c,
     )
     worker.submit(bridge.start_server())
     _maybe_start_autoconnect(worker, bridge, settings)

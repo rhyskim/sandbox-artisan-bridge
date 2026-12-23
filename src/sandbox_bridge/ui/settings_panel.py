@@ -26,6 +26,12 @@ enforcement (the actual clamp) still lives in core/bridge.py's
 set_preheat_target/set_cooling_auto_stop -- these ranges are a UI-side
 first line of defense so the user gets silent-revert feedback instead of
 an out-of-range value ever reaching the bridge at all.
+
+Preheat pre-alert row: an on/off switch plus an N entry (1-50C, same commit
+rules as above) and a helper label showing the resulting alert temperature
+(preheat target - N), or an "off" text when the switch is off (the entry is
+disabled then). Both halves are reported together through
+on_preheat_pre_alert_change(enabled, N).
 """
 
 from __future__ import annotations
@@ -34,7 +40,11 @@ from typing import Callable
 
 import customtkinter as ctk
 
-from sandbox_bridge.config.settings import Settings
+from sandbox_bridge.config.settings import (
+    PREHEAT_PRE_ALERT_MAX_C,
+    PREHEAT_PRE_ALERT_MIN_C,
+    Settings,
+)
 from sandbox_bridge.i18n.translator import Translator
 from sandbox_bridge.ui.tooltip import Tooltip
 
@@ -64,6 +74,7 @@ class SettingsPanel(ctk.CTkFrame):
         on_autoconnect_toggle: Callable[[bool], None],
         on_preheat_target_change: Callable[[int], None],
         on_cooling_auto_stop_change: Callable[[int], None],
+        on_preheat_pre_alert_change: Callable[[bool, int], None],
     ) -> None:
         super().__init__(master)
         self.translator = translator
@@ -72,11 +83,16 @@ class SettingsPanel(ctk.CTkFrame):
         self.on_autoconnect_toggle = on_autoconnect_toggle
         self.on_preheat_target_change = on_preheat_target_change
         self.on_cooling_auto_stop_change = on_cooling_auto_stop_change
+        # Called with (enabled, N) whenever either half of the preheat
+        # pre-alert setting changes.
+        self.on_preheat_pre_alert_change = on_preheat_pre_alert_change
         # Last known-good values, for silently reverting an invalid commit
         # (see module docstring) -- tracked independently of the entry
         # widgets' live (possibly currently-invalid, mid-edit) text.
         self._preheat_target_c = settings.preheat_target_c
         self._cooling_auto_stop_c = settings.cooling_auto_stop_c
+        self._preheat_pre_alert_enabled = settings.preheat_pre_alert_enabled
+        self._preheat_pre_alert_c = settings.preheat_pre_alert_c
         # Tracked independently of the dropdown's displayed (translated)
         # label -- reading the label back to infer the theme would break
         # the instant a language switch happens (see _retranslate).
@@ -162,6 +178,44 @@ class SettingsPanel(ctk.CTkFrame):
         self.cooling_auto_stop_entry.bind("<Return>", self._handle_cooling_auto_stop_commit)
         self.cooling_auto_stop_entry.bind("<FocusOut>", self._handle_cooling_auto_stop_commit)
 
+        # --- preheat pre-alert: on/off switch + N entry + helper text ---------
+        # Helper shows the resulting alert temperature (target - N) and
+        # follows both entries as the user types; the value itself is only
+        # committed on <Return>/<FocusOut>, like the entries above.
+        self.preheat_pre_alert_label = ctk.CTkLabel(
+            self, text=translator.tr("settings.preheat_pre_alert_label")
+        )
+        self.preheat_pre_alert_label.grid(row=6, column=0, sticky="w", padx=6, pady=4)
+        self.preheat_pre_alert_row = ctk.CTkFrame(self, fg_color="transparent")
+        self.preheat_pre_alert_row.grid(row=6, column=1, columnspan=2, sticky="w", padx=6, pady=4)
+        self.preheat_pre_alert_switch = ctk.CTkSwitch(
+            self.preheat_pre_alert_row,
+            text="",
+            width=40,
+            command=self._handle_preheat_pre_alert_toggled,
+        )
+        if self._preheat_pre_alert_enabled:
+            self.preheat_pre_alert_switch.select()
+        else:
+            self.preheat_pre_alert_switch.deselect()
+        self.preheat_pre_alert_switch.grid(row=0, column=0, sticky="w")
+        self.preheat_pre_alert_entry = ctk.CTkEntry(self.preheat_pre_alert_row, width=50)
+        self.preheat_pre_alert_entry.insert(0, str(self._preheat_pre_alert_c))
+        self.preheat_pre_alert_entry.grid(row=0, column=1, sticky="w", padx=(0, 6))
+        self.preheat_pre_alert_entry.bind("<Return>", self._handle_preheat_pre_alert_commit)
+        self.preheat_pre_alert_entry.bind("<FocusOut>", self._handle_preheat_pre_alert_commit)
+        # wraplength keeps the row inside the 480px-wide window (the
+        # English labels in column 0 are the widest); a longer translation
+        # wraps instead of clipping.
+        self.preheat_pre_alert_helper = ctk.CTkLabel(
+            self.preheat_pre_alert_row, text="", anchor="w", justify="left", wraplength=140
+        )
+        self.preheat_pre_alert_helper.grid(row=0, column=2, sticky="w")
+
+        for entry in (self.preheat_target_entry, self.preheat_pre_alert_entry):
+            entry.bind("<KeyRelease>", self._render_preheat_pre_alert_helper, add="+")
+        self._apply_preheat_pre_alert_state()
+
         translator.on_change(self._retranslate)
 
     # --- language/theme display helpers -----------------------------------
@@ -203,6 +257,7 @@ class SettingsPanel(ctk.CTkFrame):
             max_value=PREHEAT_TARGET_MAX_C,
             on_change=self.on_preheat_target_change,
         )
+        self._render_preheat_pre_alert_helper()
 
     def _handle_cooling_auto_stop_commit(self, _event=None) -> None:
         self._cooling_auto_stop_c = self._commit_numeric_entry(
@@ -212,6 +267,72 @@ class SettingsPanel(ctk.CTkFrame):
             max_value=COOLING_AUTO_STOP_MAX_C,
             on_change=self.on_cooling_auto_stop_change,
         )
+
+    # --- preheat pre-alert -------------------------------------------------
+
+    def _handle_preheat_pre_alert_commit(self, _event=None) -> None:
+        self._preheat_pre_alert_c = self._commit_numeric_entry(
+            self.preheat_pre_alert_entry,
+            current_value=self._preheat_pre_alert_c,
+            min_value=PREHEAT_PRE_ALERT_MIN_C,
+            max_value=PREHEAT_PRE_ALERT_MAX_C,
+            on_change=lambda value: self.on_preheat_pre_alert_change(
+                self._preheat_pre_alert_enabled, value
+            ),
+        )
+        self._render_preheat_pre_alert_helper()
+
+    def _handle_preheat_pre_alert_toggled(self) -> None:
+        # Settle a half-typed N first (an invalid one reverts) so the single
+        # callback below reports the value actually in effect. The entry is
+        # re-enabled for this because a disabled Tk entry ignores the
+        # revert's delete/insert.
+        self.preheat_pre_alert_entry.configure(state="normal")
+        self._preheat_pre_alert_c = self._commit_numeric_entry(
+            self.preheat_pre_alert_entry,
+            current_value=self._preheat_pre_alert_c,
+            min_value=PREHEAT_PRE_ALERT_MIN_C,
+            max_value=PREHEAT_PRE_ALERT_MAX_C,
+            on_change=lambda _value: None,
+        )
+        self._preheat_pre_alert_enabled = bool(self.preheat_pre_alert_switch.get())
+        self._apply_preheat_pre_alert_state()
+        self.on_preheat_pre_alert_change(self._preheat_pre_alert_enabled, self._preheat_pre_alert_c)
+
+    def _apply_preheat_pre_alert_state(self) -> None:
+        """Entry enabled only while the switch is on; helper follows."""
+        state = "normal" if self._preheat_pre_alert_enabled else "disabled"
+        self.preheat_pre_alert_entry.configure(state=state)
+        self._render_preheat_pre_alert_helper()
+
+    def _render_preheat_pre_alert_helper(self, _event=None) -> None:
+        if not self._preheat_pre_alert_enabled:
+            text = self.translator.tr("settings.preheat_pre_alert_off")
+        else:
+            # Live preview: use what's typed right now when it's a valid
+            # value, otherwise the last committed one.
+            target = self._entry_value_or(
+                self.preheat_target_entry,
+                self._preheat_target_c,
+                PREHEAT_TARGET_MIN_C,
+                PREHEAT_TARGET_MAX_C,
+            )
+            delta = self._entry_value_or(
+                self.preheat_pre_alert_entry,
+                self._preheat_pre_alert_c,
+                PREHEAT_PRE_ALERT_MIN_C,
+                PREHEAT_PRE_ALERT_MAX_C,
+            )
+            text = self.translator.tr("settings.preheat_pre_alert_helper", temp=target - delta)
+        self.preheat_pre_alert_helper.configure(text=text)
+
+    @staticmethod
+    def _entry_value_or(entry: ctk.CTkEntry, fallback: int, min_value: int, max_value: int) -> int:
+        try:
+            value = int(entry.get().strip())
+        except ValueError:
+            return fallback
+        return value if min_value <= value <= max_value else fallback
 
     @staticmethod
     def _commit_numeric_entry(
@@ -267,3 +388,7 @@ class SettingsPanel(ctk.CTkFrame):
         self.cooling_auto_stop_label.configure(
             text=self.translator.tr("settings.cooling_auto_stop_label")
         )
+        self.preheat_pre_alert_label.configure(
+            text=self.translator.tr("settings.preheat_pre_alert_label")
+        )
+        self._render_preheat_pre_alert_helper()

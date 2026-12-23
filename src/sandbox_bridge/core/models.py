@@ -49,7 +49,14 @@ class ControllerEvent:
     claude.md's mandated queue + after() thread-safety pattern).
 
     kind: one of "connected", "disconnected", "error", "temperature",
-        "preheat_target_reached" (M10-1), "reconnected" (M12),
+        "preheat_target_reached" (M10-1), "preheat_started" (a new preheat
+        cycle just began -- the UI clears any preheat notice left over
+        from the previous batch), "preheat_pre_alert" (ET reached the
+        user's "N degrees before target" threshold during a preheat, at
+        most once per preheat), "roast_started" (an HSTART/CHARGE command
+        was processed and the preheat is over -- the UI clears its
+        preheat notices; emitted even if the HSTART write itself is
+        dropped because the link is down), "reconnected" (M12),
         "ack_recovered" (M-ack-detection, 2026-09-01: a HEAT/DRAW/DRUM ack
         arrived after a "ble_command_unacknowledged" warning had latched --
         the mirror-image recovery signal to "reconnected", but for a
@@ -68,9 +75,12 @@ class ControllerEvent:
         raw parameter that error's translation needs to format itself
         (e.g. code="ws_port_in_use" -> message is the port number as a
         string) -- see ui/main_window.py's _handle_event for the mapping.
-        For kind == "preheat_target_reached", message is the target
-        temperature (as a string). For kind == "reconnected", message is
-        the reconnected device's address.
+        For kind == "preheat_target_reached" and kind == "preheat_started",
+        message is the running preheat's target temperature (as a string).
+        For kind == "preheat_pre_alert", message is the threshold
+        temperature (target minus the configured N, as a string). For
+        kind == "roast_started", message is empty. For kind ==
+        "reconnected", message is the reconnected device's address.
         For kind == "disconnected", message distinguishes *why*:
         "clean_disconnect" (user/app requested it -- no reaction needed),
         "reconnect_pending" (M12: the link just dropped unexpectedly and

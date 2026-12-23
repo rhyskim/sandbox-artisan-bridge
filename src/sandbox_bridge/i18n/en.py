@@ -38,12 +38,18 @@ STRINGS = {
     "settings.guide_open_button": "Open Artisan Setup Guide",
     "settings.preheat_target_label": "Preheat Target (°C)",
     "settings.cooling_auto_stop_label": "Cooling Auto-Stop Temp (°C)",
+    "settings.preheat_pre_alert_label": "Preheat Early Alert (°C)",
+    "settings.preheat_pre_alert_helper": "Alerts you at {temp}°C.",
+    "settings.preheat_pre_alert_off": "Alert off",
 
     "status.emergency_stop_button": "EMERGENCY STOP",
     "status.stop_cooling_button": "STOP COOLING",
 
     "notice.preheat_target_reached": (
         "Preheat target ({target}°C) reached -- load the beans and press CHARGE."
+    ),
+    "notice.preheat_pre_alert": (
+        "About {n}°C left to the target ({temp}°C reached) -- get ready to load the beans."
     ),
     "notice.cooling_complete": "Cooling finished and stopped automatically.",
 

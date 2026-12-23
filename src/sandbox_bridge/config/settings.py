@@ -39,6 +39,25 @@ DEFAULT_PREHEAT_TARGET_C = 170
 # claude.md 8.4's 250C overheat guardrail) -- same "UI layer owns
 # clamping/rejection" split as DEFAULT_PREHEAT_TARGET_C above.
 DEFAULT_COOLING_AUTO_STOP_C = 50
+# Preheat pre-alert: notify the user when ET reaches (preheat target - N)C,
+# so they can get the beans ready. N is limited to 1-50C. from_dict falls
+# back to these defaults for a missing, wrongly typed or out-of-range value.
+DEFAULT_PREHEAT_PRE_ALERT_ENABLED = True
+DEFAULT_PREHEAT_PRE_ALERT_C = 10
+PREHEAT_PRE_ALERT_MIN_C = 1
+PREHEAT_PRE_ALERT_MAX_C = 50
+
+
+def _bool_or_default(value, default: bool) -> bool:
+    return value if isinstance(value, bool) else default
+
+
+def _int_in_range_or_default(value, default: int, min_value: int, max_value: int) -> int:
+    # bool is a subclass of int -- reject it explicitly so `true` in the
+    # JSON file can't turn into N=1.
+    if isinstance(value, bool) or not isinstance(value, int):
+        return default
+    return value if min_value <= value <= max_value else default
 
 
 @dataclass
@@ -62,6 +81,9 @@ class Settings:
     # DEFAULT_COOLING_AUTO_STOP_C above). Same "UI owns real validation"
     # split as preheat_target_c.
     cooling_auto_stop_c: int = DEFAULT_COOLING_AUTO_STOP_C
+    # Preheat pre-alert on/off and N (see DEFAULT_PREHEAT_PRE_ALERT_C).
+    preheat_pre_alert_enabled: bool = DEFAULT_PREHEAT_PRE_ALERT_ENABLED
+    preheat_pre_alert_c: int = DEFAULT_PREHEAT_PRE_ALERT_C
     last_device: Optional[LastDevice] = field(default=None)
 
     def to_dict(self) -> dict:
@@ -88,6 +110,18 @@ class Settings:
             # otherwise silently keep falling back to the default forever
             # for any user who saved settings before this field existed.
             cooling_auto_stop_c=data.get("cooling_auto_stop_c", DEFAULT_COOLING_AUTO_STOP_C),
+            # Same "must be listed explicitly" rule; these two are also
+            # type/range-checked since a bad value would otherwise reach the
+            # settings panel's entry and the bridge as-is.
+            preheat_pre_alert_enabled=_bool_or_default(
+                data.get("preheat_pre_alert_enabled"), DEFAULT_PREHEAT_PRE_ALERT_ENABLED
+            ),
+            preheat_pre_alert_c=_int_in_range_or_default(
+                data.get("preheat_pre_alert_c"),
+                DEFAULT_PREHEAT_PRE_ALERT_C,
+                PREHEAT_PRE_ALERT_MIN_C,
+                PREHEAT_PRE_ALERT_MAX_C,
+            ),
             last_device=last_device,
         )
 

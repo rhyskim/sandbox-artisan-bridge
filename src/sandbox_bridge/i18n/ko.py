@@ -38,12 +38,18 @@ STRINGS = {
     "settings.guide_open_button": "Artisan 설정 가이드 열기",
     "settings.preheat_target_label": "예열 목표온도 (°C)",
     "settings.cooling_auto_stop_label": "쿨링 자동정지 온도 (°C)",
+    "settings.preheat_pre_alert_label": "예열 완료 전 알림 (°C)",
+    "settings.preheat_pre_alert_helper": "{temp}°C에 알림을 통해 알려드립니다.",
+    "settings.preheat_pre_alert_off": "알림 꺼짐",
 
     "status.emergency_stop_button": "긴급 정지",
     "status.stop_cooling_button": "쿨링 정지",
 
     "notice.preheat_target_reached": (
         "예열 목표({target}°C)에 도달했습니다 — 원두를 투입하고 CHARGE를 눌러주세요."
+    ),
+    "notice.preheat_pre_alert": (
+        "예열 목표까지 약 {n}°C 남았습니다({temp}°C) — 원두 투입을 준비하세요."
     ),
     "notice.cooling_complete": "쿨링이 완료되어 자동으로 정지했습니다.",
 
