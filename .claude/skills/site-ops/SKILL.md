@@ -41,6 +41,7 @@ offset에 더해 푸시한다. 순서를 어기면 표시 횟수가 떨어진다
   (v1.0.0-beta→v1.0.1-beta 시 offset 40→42, 롤백 시 40).
 - 사이트 롤백은 사이트 저장소에서 해당 커밋 revert 후 푸시(★), Workers Builds 반영 확인.
 - 이전 zip 백업 위치: `build/release-backup-2026-09-01/` (gitignore됨).
+- 릴리스 zip 구성: `RoastLink-v<버전>/`(README.txt, RoastLink.exe, RoastLink_Artisan_Preset.aset=`docs/`의 .aset). 버전은 `version_info.txt`·`pyproject.toml`·`CHANGELOG.md`를 함께 갱신.
 
 ## 알려진 약점
 - 다운로드 횟수는 방문자 브라우저가 GitHub 비로그인 API(IP당 시간당 60회)를 직접 호출해 표시한다. 한도 초과 시 조용히 숨겨진다
