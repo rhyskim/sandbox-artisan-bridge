@@ -1,7 +1,7 @@
 # RoastLink (Sandbox Smart R1 ↔ Artisan 브리지)
 
 BLE 커피 로스터기 'Sandbox Smart R1'과 Artisan을 잇는 Windows GUI 브리지.
-Python 3.10+ · customtkinter · bleak · websockets · PyInstaller. v1.0.1-beta 배포 중.
+Python 3.10+ · customtkinter · bleak · websockets · PyInstaller. v1.1.0-beta 배포 중.
 **실제 로스터기 히터를 제어한다. 안전 로직(`core/`)은 약화 금지.**
 
 ## 명령어 (Windows는 `py`)
@@ -34,7 +34,7 @@ Python 3.10+ · customtkinter · bleak · websockets · PyInstaller. v1.0.1-beta
 ## 언제 무엇을 읽나
 - 지금 상태/열린 이슈 → `docs/STATUS.md` (세션 시작 시)
 - BLE 프로토콜, 세션 상태머신, 냉각 트리거, 안전 규약 → `docs/PROTOCOL.md` (core/ 수정 전 필수)
-- 운영 함정, 릴리스 절차, 롤백 → `HANDOFF.md`
+- 운영 함정, 릴리스 절차, 롤백 → `HANDOFF.md` · 버전 내역 → `CHANGELOG.md`(릴리스마다 갱신)
 - 확정된 결정과 보류 사유 → `docs/DECISIONS.md`
 - Artisan 설정 → `docs/ARTISAN_SETUP.md` · 하드웨어 조사 원본 → `docs/HARDWARE_PROTOCOL_NOTES.md`
 - 버그 사례 → `docs/bugs/`
