@@ -30,7 +30,12 @@ from typing import List, Optional
 
 from bleak.exc import BleakBluetoothNotAvailableError
 
-from sandbox_bridge.core.ble_controller import RoasterController, scan_for_devices
+from sandbox_bridge.core.ble_controller import (
+    DEFAULT_PREHEAT_PRE_ALERT_C,
+    DEFAULT_PREHEAT_PRE_ALERT_ENABLED,
+    RoasterController,
+    scan_for_devices,
+)
 from sandbox_bridge.core.models import ControllerEvent, DeviceInfo, RoasterState, TemperatureReading
 from sandbox_bridge.core.protocol import apply_fan_alias
 from sandbox_bridge.core.ws_server import ArtisanWebSocketServer
@@ -110,6 +115,15 @@ _COOLING_AUTO_STOP_MAX_C = 80
 # Celsius (claude.md's hardware-safety spirit, plan.md 3-2/M10-2).
 DEFAULT_COOLING_AUTO_STOP_C = 50
 
+# Preheat pre-alert N (alert at target - N), mirrored from config/settings.py.
+# Last-resort clamp like the two above; the settings panel owns validation.
+_PREHEAT_PRE_ALERT_MIN_C = 1
+_PREHEAT_PRE_ALERT_MAX_C = 50
+
+
+def _clamp_pre_alert_c(value: int) -> int:
+    return max(_PREHEAT_PRE_ALERT_MIN_C, min(_PREHEAT_PRE_ALERT_MAX_C, int(value)))
+
 
 class RoasterBridge:
     """Owns the shared RoasterState, the BLE controller, and the Artisan
@@ -146,10 +160,20 @@ class RoasterBridge:
         artisan_lost_timeout: float = DEFAULT_ARTISAN_LOST_TIMEOUT_S,
         preheat_target_c: int = DEFAULT_PREHEAT_TARGET_C,
         cooling_auto_stop_c: int = DEFAULT_COOLING_AUTO_STOP_C,
+        preheat_pre_alert_enabled: bool = DEFAULT_PREHEAT_PRE_ALERT_ENABLED,
+        preheat_pre_alert_c: int = DEFAULT_PREHEAT_PRE_ALERT_C,
     ) -> None:
         self.ui_events = ui_events
         self.state = RoasterState()
-        self.controller = RoasterController(state=self.state, event_sink=self._emit)
+        # The pre-alert setting lives on the controller (it checks every ET
+        # frame); app.py passes the saved values in here, set_preheat_pre_alert
+        # updates them live.
+        self.controller = RoasterController(
+            state=self.state,
+            event_sink=self._emit,
+            preheat_pre_alert_enabled=bool(preheat_pre_alert_enabled),
+            preheat_pre_alert_c=_clamp_pre_alert_c(preheat_pre_alert_c),
+        )
         self.ws_server = ArtisanWebSocketServer(
             state=self.state,
             command_sink=self.handle_artisan_command,
@@ -526,6 +550,27 @@ class RoasterBridge:
         self.cooling_auto_stop_c = max(
             _COOLING_AUTO_STOP_MIN_C, min(_COOLING_AUTO_STOP_MAX_C, int(value))
         )
+
+    async def set_preheat_pre_alert(self, enabled: bool, delta: int) -> None:
+        """Update the preheat pre-alert (alert once when ET reaches
+        target - `delta` during a preheat) while the bridge is running.
+
+        Same pattern as `set_cooling_auto_stop` above: ui/main_window.py
+        calls it via `worker.submit(...)`, app.py passes the saved values
+        through the constructor. Only updates two controller attributes --
+        no command is queued and nothing is written to the roaster. `delta`
+        is clamped to 1-50C as a last-resort guard.
+        """
+        self.controller.preheat_pre_alert_enabled = bool(enabled)
+        self.controller.preheat_pre_alert_c = _clamp_pre_alert_c(delta)
+
+    @property
+    def preheat_pre_alert_enabled(self) -> bool:
+        return self.controller.preheat_pre_alert_enabled
+
+    @property
+    def preheat_pre_alert_c(self) -> int:
+        return self.controller.preheat_pre_alert_c
 
     def handle_artisan_command(self, command: str) -> None:
         """Route one Artisan `pushMessage` command to the BLE controller.

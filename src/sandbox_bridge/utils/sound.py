@@ -38,7 +38,13 @@ from sandbox_bridge.utils.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
-_SOUND_RELATIVE_PATH = ("assets", "sounds", "notification.wav")
+_SOUND_DIR = ("assets", "sounds")
+_SOUND_RELATIVE_PATH = (*_SOUND_DIR, "notification.wav")
+
+# File name (under assets/sounds/) played by notify_pre_alert(). Same clip as
+# notify() for now; to give the pre-alert its own sound, drop a WAV next to
+# notification.wav, change this name, and add the file to build.spec's datas.
+PRE_ALERT_SOUND = "notification.wav"
 
 
 def notify() -> bool:
@@ -54,6 +60,22 @@ def notify() -> bool:
     audio device or an unsupported platform must never propagate up into
     BLE/websocket code that happens to trigger a notification.
     """
+    return _play_bundled_wav(_SOUND_RELATIVE_PATH)
+
+
+def notify_pre_alert() -> bool:
+    """Play the preheat pre-alert sound (PRE_ALERT_SOUND), best-effort.
+
+    Same contract as notify(): never raises, falls back to MessageBeep
+    when the file is missing or fails to play, returns False when no sound
+    could be played at all (the UI then falls back to bell()).
+    """
+    return _play_bundled_wav((*_SOUND_DIR, PRE_ALERT_SOUND))
+
+
+def _play_bundled_wav(relative_path: tuple) -> bool:
+    """Shared body of notify()/notify_pre_alert(): PlaySound the bundled WAV
+    at `relative_path` (under bundled_root()), else MessageBeep, else False."""
     try:
         import winsound
     except ImportError:
@@ -61,7 +83,7 @@ def notify() -> bool:
         # more this function can do; UI-layer bell() fallback handles it.
         return False
 
-    sound_path = bundled_root().joinpath(*_SOUND_RELATIVE_PATH)
+    sound_path = bundled_root().joinpath(*relative_path)
     if sound_path.is_file():
         try:
             # SND_ASYNC: returns immediately rather than blocking the

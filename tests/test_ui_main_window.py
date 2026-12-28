@@ -122,6 +122,22 @@ def test_main_window_end_to_end(monkeypatch):
         assert window.device_panel.scan_button.cget("text") == "Scan for Devices"
         assert "Sandbox roaster" in window.settings_panel.autoconnect_tooltip.text
 
+        # --- feedback link: underlined, retranslated, opens the per-language URL ---
+        opened = []
+        monkeypatch.setattr(main_window_module.webbrowser, "open", opened.append)
+        assert window.feedback_button.cget("text") == "Feedback & updates ↗"
+        assert window.feedback_button.cget("font").cget("underline")
+        window.feedback_button.invoke()
+        assert opened[-1] == "https://roastlink.rhyskim.workers.dev/en/updates/#feedback"
+        assert opened[-1] in window.feedback_tooltip.text
+        window.settings_panel._handle_language_selected("한국어")
+        assert window.translator.language == "ko"
+        assert "제보" in window.feedback_button.cget("text")
+        window.feedback_button.invoke()
+        assert opened[-1] == "https://roastlink.rhyskim.workers.dev/ko/updates/#feedback"
+        window.settings_panel._handle_language_selected("English")
+        assert window.translator.language == "en"
+
         # --- circular help icon (review-board polish request) ---
         help_icon = window.settings_panel.help_icon
         assert help_icon.cget("text") == "?"
@@ -181,6 +197,9 @@ def test_main_window_end_to_end(monkeypatch):
             window.status_panel.stop_cooling_button,
             window.settings_panel.preheat_target_label,
             window.settings_panel.cooling_auto_stop_label,
+            # "Preheat Early Alert (°C)": a settings label, same class of
+            # exception as the two entry labels above.
+            window.settings_panel.preheat_pre_alert_label,
         }
         for w in _walk(window):
             assert "scale" not in w.winfo_class().lower()
@@ -248,6 +267,93 @@ def test_main_window_end_to_end(monkeypatch):
             "notice.cooling_complete"
         )
         assert bell_calls == []  # notify() reported success -- no bell() fallback needed
+
+        # --- the "preheat target reached" notice goes away on CHARGE
+        # (roast_started) and when the next preheat starts, and can come
+        # back on the next completion -- but a cooling_complete notice is
+        # not a preheat notice and survives both ---
+        def notice_text():
+            return window.status_panel.notice_label.cget("text")
+
+        window._handle_event(ControllerEvent(kind="preheat_target_reached", message="200"))
+        assert "200" in notice_text()
+        window._handle_event(ControllerEvent(kind="roast_started"))
+        assert notice_text() == ""
+
+        window._handle_event(ControllerEvent(kind="preheat_target_reached", message="205"))
+        assert "205" in notice_text()  # reappears on the next batch's completion
+        window._handle_event(ControllerEvent(kind="preheat_started", message="205"))
+        assert notice_text() == ""
+
+        window._handle_event(ControllerEvent(kind="cooling_complete", message="BT=48"))
+        window._handle_event(ControllerEvent(kind="roast_started"))
+        window._handle_event(ControllerEvent(kind="preheat_started", message="200"))
+        assert notice_text() == window.translator.tr("notice.cooling_complete")
+        window.status_panel.clear_notice()
+
+        # --- a preheat that ends without CHARGE (PREHEAT_STOP, emergency
+        # stop, timeout, disconnect) must not leave "load the beans" up ---
+        window._handle_event(ControllerEvent(kind="preheat_target_reached", message="200"))
+        assert "200" in notice_text()
+        window._handle_event(ControllerEvent(kind="preheat_ended"))
+        assert notice_text() == ""
+        window._handle_event(ControllerEvent(kind="cooling_complete", message="BT=48"))
+        window._handle_event(ControllerEvent(kind="preheat_ended"))
+        assert notice_text() == window.translator.tr("notice.cooling_complete")
+        window.status_panel.clear_notice()
+
+        # --- preheat pre-alert: notice text + its own sound function (bell
+        # fallback when it plays nothing), and it's a preheat notice, so
+        # CHARGE clears it ---
+        def unexpected_notify():
+            raise AssertionError("pre-alert must use notify_pre_alert(), not notify()")
+
+        pre_alert_sounds = []
+        monkeypatch.setattr(
+            _main_window_module.sound, "notify_pre_alert", lambda: pre_alert_sounds.append(True) or True
+        )
+        monkeypatch.setattr(_main_window_module.sound, "notify", unexpected_notify)
+
+        bell_calls.clear()
+        window._handle_event(ControllerEvent(kind="preheat_pre_alert", message="175"))
+        assert notice_text() == window.translator.tr(
+            "notice.preheat_pre_alert", n=window.settings.preheat_pre_alert_c, temp="175"
+        )
+        assert "175" in notice_text()
+        assert pre_alert_sounds == [True]
+        assert bell_calls == []
+        window._handle_event(ControllerEvent(kind="roast_started"))
+        assert notice_text() == ""
+
+        monkeypatch.setattr(_main_window_module.sound, "notify_pre_alert", lambda: False)
+        window._handle_event(ControllerEvent(kind="preheat_pre_alert", message="175"))
+        assert bell_calls == [True]  # no sound played -> Tk bell() fallback
+        window._handle_event(ControllerEvent(kind="preheat_started", message="185"))
+        assert notice_text() == ""
+        monkeypatch.setattr(_main_window_module.sound, "notify", lambda: True)
+
+        # --- preheat pre-alert settings wire through to settings.json and
+        # the running bridge's controller ---
+        panel = window.settings_panel
+        panel.preheat_pre_alert_entry.delete(0, "end")
+        panel.preheat_pre_alert_entry.insert(0, "20")
+        panel._handle_preheat_pre_alert_commit()
+        _pump(window, 0.2)
+        assert window.settings.preheat_pre_alert_c == 20
+        assert saved[-1].preheat_pre_alert_c == 20
+        assert window.bridge.controller.preheat_pre_alert_c == 20
+        assert "165" in panel.preheat_pre_alert_helper.cget("text")  # 185 - 20
+
+        panel.preheat_pre_alert_switch.deselect()
+        panel._handle_preheat_pre_alert_toggled()
+        _pump(window, 0.2)
+        assert window.settings.preheat_pre_alert_enabled is False
+        assert saved[-1].preheat_pre_alert_enabled is False
+        assert window.bridge.controller.preheat_pre_alert_enabled is False
+        panel.preheat_pre_alert_switch.select()
+        panel._handle_preheat_pre_alert_toggled()
+        _pump(window, 0.2)
+        assert window.bridge.controller.preheat_pre_alert_enabled is True
 
         # --- M-notice-popup (2026-09-01): a successful mid-roast
         # auto-reconnect (kind="reconnected") flips the connected

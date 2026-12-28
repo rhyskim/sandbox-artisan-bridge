@@ -167,6 +167,8 @@ def test_main_wires_bridge_and_launches_window(monkeypatch):
             autoconnect_enabled=False,
             preheat_target_c=195,
             cooling_auto_stop_c=42,
+            preheat_pre_alert_enabled=False,
+            preheat_pre_alert_c=22,
         ),
     )
 
@@ -195,6 +197,10 @@ def test_main_wires_bridge_and_launches_window(monkeypatch):
         # calls out as something to verify, not assume.
         assert captured["bridge"].preheat_target_c == 195
         assert captured["bridge"].cooling_auto_stop_c == 42
+        # Same for the preheat pre-alert setting -- it has to reach the
+        # controller, which is what actually checks the threshold.
+        assert captured["bridge"].controller.preheat_pre_alert_enabled is False
+        assert captured["bridge"].controller.preheat_pre_alert_c == 22
     finally:
         _clean_shutdown(captured["worker"], captured["bridge"])
 

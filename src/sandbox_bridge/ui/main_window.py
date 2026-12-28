@@ -22,7 +22,8 @@ bleak/websockets is submitted to the background loop via
 from __future__ import annotations
 
 import queue
-from typing import Optional
+import webbrowser
+from typing import Callable, Optional
 
 import customtkinter as ctk
 
@@ -36,13 +37,20 @@ from sandbox_bridge.ui.notice_popup import NoticePopup
 from sandbox_bridge.ui.settings_panel import SettingsPanel
 from sandbox_bridge.ui.setup_guide import SetupGuideWindow
 from sandbox_bridge.ui.status_panel import StatusPanel
-from sandbox_bridge.ui.theme import apply_theme, apply_ui_font
+from sandbox_bridge.ui.theme import apply_theme, apply_ui_font, apply_window_icon
+from sandbox_bridge.ui.tooltip import Tooltip
 from sandbox_bridge.utils import sound
+from sandbox_bridge.utils.links import feedback_url
 from sandbox_bridge.utils.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
 _EVENT_POLL_INTERVAL_MS = 150
+
+# Notice kinds that belong to one preheat cycle. CHARGE (roast_started) and a
+# new preheat (preheat_started) clear these; cooling_complete is not one of
+# them and stays until something replaces it.
+_PREHEAT_NOTICE_KINDS = frozenset({"preheat_target_reached", "preheat_pre_alert"})
 
 
 class MainWindow(ctk.CTk):
@@ -63,6 +71,10 @@ class MainWindow(ctk.CTk):
         self.translator = Translator(language=self.settings.language)
         apply_theme(self.settings.theme)
         apply_ui_font()  # before any child widget is built
+        # customtkinter installs its own logo ~200ms after creation unless an
+        # icon is already set; set ours now and again after its timer fired.
+        apply_window_icon(self)
+        self.after(300, lambda: apply_window_icon(self))
 
         self.title(self.translator.tr("app.title"))
         # Default/minimum height bumped (was 480/420) -- the settings panel
@@ -70,8 +82,12 @@ class MainWindow(ctk.CTk):
         # auto-stop, autoconnect toggle, language/theme all stacked below
         # device/status panels) and the bottom content (guide button) was
         # getting clipped on first launch, real-hardware feedback 2026-09-01.
+        # Minimum height raised to 720 for the preheat pre-alert settings row
+        # (at 700 the guide button's bottom edge was cut off). Raised to 745
+        # for the feedback link button below the guide button (content needs
+        # ~738 logical px).
         self.geometry("480x800")
-        self.minsize(440, 700)
+        self.minsize(440, 745)
 
         # Brand header (2026-09-01): the OS title bar text (self.title()
         # above) is native Windows chrome -- Tk/customtkinter cannot
@@ -114,6 +130,7 @@ class MainWindow(ctk.CTk):
             on_autoconnect_toggle=self._on_autoconnect_toggle,
             on_preheat_target_change=self._on_preheat_target_change,
             on_cooling_auto_stop_change=self._on_cooling_auto_stop_change,
+            on_preheat_pre_alert_change=self._on_preheat_pre_alert_change,
         )
         self.settings_panel.pack(fill="x", padx=12, pady=6)
 
@@ -126,8 +143,27 @@ class MainWindow(ctk.CTk):
             text=self.translator.tr("settings.guide_open_button"),
             command=self._open_setup_guide,
         )
-        self.guide_button.pack(fill="x", padx=12, pady=(0, 12))
+        self.guide_button.pack(fill="x", padx=12, pady=(0, 4))
         self.translator.on_change(self._retranslate_guide_button)
+
+        # Link-style button to the website's feedback/updates section.
+        # Font family is left to the CTkFont default (Malgun Gothic on
+        # Windows via apply_ui_font) so Hangul renders properly.
+        self.feedback_button = ctk.CTkButton(
+            self,
+            text=self.translator.tr("settings.feedback_link"),
+            command=self._open_feedback_page,
+            font=ctk.CTkFont(underline=True),
+            fg_color="transparent",
+            hover_color=("#E8E8E8", "#2F2F2F"),
+            text_color=("#C2410C", "#FF6B35"),
+            cursor="hand2",
+        )
+        self.feedback_button.pack(fill="x", padx=12, pady=(0, 10))
+        self.feedback_tooltip = Tooltip(
+            self.feedback_button, text=feedback_url(self.translator.language)
+        )
+        self.translator.on_change(self._retranslate_feedback_button)
 
         self._setup_guide_window: Optional[SetupGuideWindow] = None
 
@@ -138,6 +174,11 @@ class MainWindow(ctk.CTk):
         # (cooling_started_advisory) never populate this; there's no
         # recovery event to auto-dismiss them with.
         self._active_warning_popup: Optional[NoticePopup] = None
+
+        # Event kind behind the text currently in status_panel's notice
+        # label (None when empty), so preheat lifecycle events can clear a
+        # preheat notice without wiping an unrelated one.
+        self._notice_kind: Optional[str] = None
 
         self._closing = False
         self.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -225,6 +266,18 @@ class MainWindow(ctk.CTk):
     def _retranslate_guide_button(self, _language: str) -> None:
         self.guide_button.configure(text=self.translator.tr("settings.guide_open_button"))
 
+    def _open_feedback_page(self) -> None:
+        url = feedback_url(self.translator.language)
+        try:
+            if not webbrowser.open(url):
+                logger.warning("No browser available to open %s", url)
+        except Exception as exc:  # never let a browser failure crash the GUI
+            logger.warning("Could not open %s: %s", url, exc)
+
+    def _retranslate_feedback_button(self, _language: str) -> None:
+        self.feedback_button.configure(text=self.translator.tr("settings.feedback_link"))
+        self.feedback_tooltip.update_text(feedback_url(self.translator.language))
+
     def _retranslate_brand_label(self, _language: str) -> None:
         self.brand_label.configure(text=self.translator.tr("app.title"))
 
@@ -267,6 +320,15 @@ class MainWindow(ctk.CTk):
         save_settings(self.settings)
         logger.info("Cooling auto-stop threshold changed to %sC", value)
         self.worker.submit(self.bridge.set_cooling_auto_stop(value))
+
+    def _on_preheat_pre_alert_change(self, enabled: bool, delta: int) -> None:
+        """SettingsPanel's on_preheat_pre_alert_change callback -- same
+        pattern as the two above, via `bridge.set_preheat_pre_alert`."""
+        self.settings.preheat_pre_alert_enabled = enabled
+        self.settings.preheat_pre_alert_c = delta
+        save_settings(self.settings)
+        logger.info("Preheat pre-alert %s, %sC before target", "on" if enabled else "off", delta)
+        self.worker.submit(self.bridge.set_preheat_pre_alert(enabled, delta))
 
     # --- Core -> UI event drain (claude.md thread-safety pattern) -----------
 
@@ -392,14 +454,38 @@ class MainWindow(ctk.CTk):
             logger.info("Roaster safety net forced a cooling cycle (Artisan sent %s).", event.message)
         elif event.kind == "preheat_target_reached":
             self._show_notice_with_sound(
-                self.translator.tr("notice.preheat_target_reached", target=event.message)
+                self.translator.tr("notice.preheat_target_reached", target=event.message),
+                kind=event.kind,
             )
+        elif event.kind == "preheat_pre_alert":
+            # message is the threshold temperature (target - N) the ET just
+            # reached; N comes from the same setting the bridge was given.
+            self._show_notice_with_sound(
+                self.translator.tr(
+                    "notice.preheat_pre_alert",
+                    n=self.settings.preheat_pre_alert_c,
+                    temp=event.message,
+                ),
+                kind=event.kind,
+                play=sound.notify_pre_alert,
+            )
+        elif event.kind in ("roast_started", "preheat_started", "preheat_ended"):
+            self._clear_preheat_notice()
         elif event.kind == "cooling_complete":
-            self._show_notice_with_sound(self.translator.tr("notice.cooling_complete"))
+            self._show_notice_with_sound(self.translator.tr("notice.cooling_complete"), kind=event.kind)
         else:
             logger.debug("Unhandled UI event kind=%s", event.kind)
 
-    def _show_notice_with_sound(self, text: str) -> None:
+    def _clear_preheat_notice(self) -> None:
+        """Clear the notice label only if it currently shows a preheat
+        notice (target reached / pre-alert) -- see _PREHEAT_NOTICE_KINDS."""
+        if self._notice_kind in _PREHEAT_NOTICE_KINDS:
+            self.status_panel.clear_notice()
+            self._notice_kind = None
+
+    def _show_notice_with_sound(
+        self, text: str, *, kind: Optional[str] = None, play: Optional[Callable[[], bool]] = None
+    ) -> None:
         """Shared handler for M10-1's two "good news" events (preheat
         target reached, cooling finished): show the translated text in
         StatusPanel's notice label (never error_label -- see its own
@@ -413,9 +499,17 @@ class MainWindow(ctk.CTk):
         the module-level `sound` object (not a bare `from ... import
         notify`) so tests can monkeypatch `sandbox_bridge.utils.sound.notify`
         and have this method see the replacement.
+
+        `kind` is the event kind behind the notice, remembered in
+        `_notice_kind` for `_clear_preheat_notice`. `play` overrides the
+        sound function (the pre-alert uses `sound.notify_pre_alert`); it
+        defaults to `sound.notify`, looked up at call time for the same
+        monkeypatching reason as above.
         """
         self.status_panel.show_notice(text)
-        if not sound.notify():
+        self._notice_kind = kind
+        player = play if play is not None else sound.notify
+        if not player():
             self.bell()
 
     def _show_popup_with_sound(self, title: str, text: str, *, system_beep: bool = False) -> NoticePopup:

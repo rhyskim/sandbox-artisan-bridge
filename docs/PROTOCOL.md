@@ -1,13 +1,18 @@
+# RoastLink — 프로토콜·안전 규약 명세 (구 CLAUDE.md 원문 보존)
+
+> 2026-12 문서 정비로 CLAUDE.md에서 이동. 간결한 규칙은 루트 `CLAUDE.md`, 이 파일은
+> `core/` 수정 전 읽는 상세 명세. §번호는 다른 문서(docs/bugs 등)가 참조하므로 유지.
+
 # Project: RoastLink (formerly "Sandbox Smart R1 - Artisan Bridge Client")
 
 **v1.0.0-beta는 배포 완료 상태다** (2026-09-01~). 이 문서는 v1 개발 중 확정된
 "현재 사실"만 담은 참고 문서로 정리했다 — 그 사실에 도달하기까지의 디버깅 과정
-(정정에 정정을 거듭한 실기 조사 서사)은 git 히스토리와 `plan.md`에 남아있으므로
+(정정에 정정을 거듭한 실기 조사 서사)은 git 히스토리와 `docs/archive/plan.md`에 남아있으므로
 여기서는 뺐다. 새 세션은 이 문서 → `HANDOFF.md`(현재 상태/운영 팁) 순으로 읽으면
 된다.
 
 - 다운로드/사이트: https://roastlink.rhyskim.workers.dev
-- 다음 계획(RoastLink Console, 별도 C# 프로젝트) 기술 검토: `ROASTLINK_CONSOLE_BRIEF_ANSWERS.md`
+- 다음 계획(RoastLink Console, 별도 C# 프로젝트) 기술 검토: `docs/archive/ROASTLINK_CONSOLE_BRIEF_ANSWERS.md`
 
 ## 1. 개요
 
@@ -17,9 +22,10 @@
 **제품명(2026-09-01 확정): RoastLink.** 앱 창 제목·`RoastLink.exe`·버전 메타데이터가
 전부 이 이름이다. 코드 내부 식별자(패키지명 `sandbox_bridge`, 앱데이터 폴더
 `~/.sandbox_bridge/`)는 의도적으로 그대로 뒀다 — 사용자에게 안 보이는 내부 경로이고,
-바꾸면 기존 사용자의 설정/로그가 끊긴다. 아이콘은 기본 PyInstaller 아이콘 그대로
-유지하기로 확정(웹사이트와 맞춘 아이콘 시안은 `assets/icons/roastlink.ico`에 준비만
-해둠, 미적용).
+바꾸면 기존 사용자의 설정/로그가 끊긴다. 아이콘은 처음엔 기본 PyInstaller 아이콘 유지로
+정했으나 **2026-12-23에 번복**: `assets/icons/roastlink.ico`를 exe(`build.spec`)·창·작업
+표시줄에 적용(`ui/theme.py::apply_window_icon`). 이전에는 작업 표시줄에 customtkinter
+기본 로고가 보였다.
 
 ## 2. 핵심 개발 원칙
 
@@ -152,18 +158,17 @@ cooling/idle이면 `HSTOP`만. `COOLING_STOP`은 세션 무관 항상 `HSTOP`만
 
 ## 8. 알려진 이슈 — 의도적으로 보류(수정 안 함)
 
-- **예열 도달 알림이 이전 배치 잔열로 즉시 발동**: `_notification_handler`가 예열 중
-  첫 프레임에서 `ET >= 목표`면 바로 "도달" 이벤트를 내는데, 실제 가열로 도달한 건지
-  이전 배치 잔열인지 구분 안 함. 배치마다 리셋되는 값이라 실사용 영향 없다는 사용자
-  판단으로 보류 확정.
+- ~~예열 도달 알림이 이전 배치 잔열로 즉시 발동~~ — **현재 코드에는 가드가 있다**
+  (`_preheat_below_target_seen`: ET가 목표 아래인 것을 한 번 본 뒤에만 "도달" 이벤트를
+  냄. 2026-12-23 조사로 확인, 미리 알림도 같은 방식). 이 항목은 더 이상 유효하지 않음.
 - **§5.3의 "쿨링 정지 중 활성 세션에서 오히려 냉각 시작" 특이 동작** — 위 참고, FAQ로 처리.
 
 ## 9. 남은 참고 문서
 
 - `HANDOFF.md` — 새 세션이 프로젝트를 다시 붙잡을 때 필요한 실무 팁(로그 위치,
   exe vs 소스 실행 구분 등).
-- `plan.md` — v1 개발 전체 마일스톤(M1~M14)의 상세 역사적 기록. 지금은 거의 참고용.
-- `ROASTLINK_CONSOLE_BRIEF_ANSWERS.md` — 다음 프로젝트(RoastLink Console, C#/WPF)를
+- `docs/archive/plan.md` — v1 개발 전체 마일스톤(M1~M14)의 상세 역사적 기록. 지금은 거의 참고용.
+- `docs/archive/ROASTLINK_CONSOLE_BRIEF_ANSWERS.md` — 다음 프로젝트(RoastLink Console, C#/WPF)를
   위해 이 코드베이스의 실시간 데이터 흐름·다중클라이언트 지원 여부 등을 조사해 답한
   기술 검토 문서.
 - `docs/ARTISAN_SETUP.md`, `docs/HARDWARE_PROTOCOL_NOTES.md` — Artisan 설정 스크린샷

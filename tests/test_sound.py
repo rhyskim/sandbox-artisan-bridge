@@ -215,3 +215,86 @@ def test_notify_is_trivially_monkeypatchable_as_a_whole():
         assert calls == ["called"]
     finally:
         sound_module.notify = original
+
+
+# --- notify_pre_alert(): the preheat pre-alert sound -------------------------
+
+
+def test_pre_alert_sound_is_the_notification_wav_for_now():
+    assert sound_module.PRE_ALERT_SOUND == "notification.wav"
+
+
+def test_notify_pre_alert_plays_the_pre_alert_sound_file(monkeypatch, tmp_path):
+    sound_dir = tmp_path / "assets" / "sounds"
+    sound_dir.mkdir(parents=True)
+    (sound_dir / "notification.wav").write_bytes(b"RIFF....WAVEfmt ")
+    (sound_dir / "pre_alert_test.wav").write_bytes(b"RIFF....WAVEfmt ")
+
+    calls = []
+
+    class _FakeWinsound(_FakeWinsoundConstants):
+        def PlaySound(self, path, flags):
+            calls.append(path)
+
+        def MessageBeep(self):
+            calls.append("beeped")
+
+    _install_fake_winsound(monkeypatch, _FakeWinsound())
+    monkeypatch.setattr(sound_module, "bundled_root", lambda: tmp_path)
+
+    assert sound_module.notify_pre_alert() is True
+    assert calls == [str(sound_dir / "notification.wav")]
+
+    # Swapping the constant is all it takes to give the pre-alert its own file.
+    calls.clear()
+    monkeypatch.setattr(sound_module, "PRE_ALERT_SOUND", "pre_alert_test.wav")
+    assert sound_module.notify_pre_alert() is True
+    assert calls == [str(sound_dir / "pre_alert_test.wav")]
+
+
+def test_notify_pre_alert_falls_back_to_message_beep_when_asset_missing(monkeypatch, tmp_path):
+    calls = []
+
+    class _FakeWinsound(_FakeWinsoundConstants):
+        def PlaySound(self, path, flags):
+            calls.append("PlaySound called (should not happen)")
+
+        def MessageBeep(self):
+            calls.append("beeped")
+
+    _install_fake_winsound(monkeypatch, _FakeWinsound())
+    monkeypatch.setattr(sound_module, "bundled_root", lambda: tmp_path)
+
+    assert sound_module.notify_pre_alert() is True
+    assert calls == ["beeped"]
+
+
+def test_notify_pre_alert_returns_false_when_winsound_is_unavailable(monkeypatch):
+    original_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "winsound":
+            raise ImportError("no winsound on this platform")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+    assert sound_module.notify_pre_alert() is False
+
+
+def test_notify_pre_alert_absorbs_exceptions(monkeypatch, tmp_path):
+    sound_dir = tmp_path / "assets" / "sounds"
+    sound_dir.mkdir(parents=True)
+    (sound_dir / "notification.wav").write_bytes(b"not really a wav")
+
+    class _BrokenWinsound(_FakeWinsoundConstants):
+        def PlaySound(self, path, flags):
+            raise RuntimeError("codec not supported")
+
+        def MessageBeep(self):
+            raise RuntimeError("no audio device")
+
+    _install_fake_winsound(monkeypatch, _BrokenWinsound())
+    monkeypatch.setattr(sound_module, "bundled_root", lambda: tmp_path)
+
+    assert sound_module.notify_pre_alert() is False  # must not raise
